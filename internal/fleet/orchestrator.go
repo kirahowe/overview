@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"overview/orchestrator"
 )
 
 // OrchestratorName is the session name the orchestrator runs under. It is how
@@ -15,16 +17,9 @@ import (
 const OrchestratorName = "overview-orchestrator"
 
 // DefaultOrchestratorDir is the directory the orchestrator session runs in
-// unless --orchestrator-dir says otherwise. Its AGENTS.md holds the
-// orchestrator's instructions, so it has to be the one in this repository:
-// the orchestrator/ beside the bin/ that holds the real binary.
-func DefaultOrchestratorDir() string {
-	exe, err := Executable()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(filepath.Dir(exe)), "orchestrator")
-}
+// unless --orchestrator-dir says otherwise, one for each config directory.
+// Each start writes the instructions built into overview to its AGENTS.md.
+func (h Home) DefaultOrchestratorDir() string { return filepath.Join(h.dataDir(), "orchestrator") }
 
 // Orchestrator returns the running orchestrator session, if there is one.
 func (h Home) Orchestrator() (Live, bool, error) {
@@ -239,8 +234,15 @@ func (h Home) orchestratorArgs(every time.Duration, model, resume string) ([]str
 
 func (h Home) launch(st orchestratorState, resume string) (string, error) {
 	dir := h.OrchestratorDir
-	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err != nil {
-		return "", fmt.Errorf("no orchestrator instructions at %s (pass --orchestrator-dir)", dir)
+	if dir == h.DefaultOrchestratorDir() {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(orchestrator.Instructions), 0o644); err != nil {
+			return "", err
+		}
+	} else if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err != nil {
+		return "", fmt.Errorf("no orchestrator instructions at %s", dir)
 	}
 	args, err := h.orchestratorArgs(st.Every, st.Model, resume)
 	if err != nil {

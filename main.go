@@ -65,8 +65,9 @@ Flags:
   --config <dir>       overview's own directory, holding the config file,
                        themes and tmux.conf (default ~/.config/overview)
   --orchestrator-dir <dir>
-                       where the orchestrator runs (default the orchestrator/
-                       beside the bin/ that holds overview)
+                       where the orchestrator runs, with its own AGENTS.md
+                       (default <home>/overview/orchestrator, given the
+                       instructions built into overview)
 
 The config file is <config dir>/config, with key = value lines for home,
 theme, socket, claude and issues. A flag wins over the file.
@@ -257,10 +258,7 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 	if err != nil {
 		return fleet.Home{}, err
 	}
-	switch {
-	case orchDir == "":
-		orchDir = fleet.DefaultOrchestratorDir()
-	case !filepath.IsAbs(orchDir):
+	if orchDir != "" && !filepath.IsAbs(orchDir) {
 		orchDir = filepath.Join(cwd, orchDir)
 	}
 	exe, err := fleet.Executable()
@@ -268,6 +266,9 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 		return fleet.Home{}, err
 	}
 	h := fleet.Home{Dir: dir, Claude: cfg.Claude, OrchestratorDir: orchDir, User: cfg.User, Exe: exe}
+	if h.OrchestratorDir == "" {
+		h.OrchestratorDir = h.DefaultOrchestratorDir()
+	}
 	if cfg.Dir != config.DefaultDir(cfg.User) {
 		h.ConfigDir = cfg.Dir
 	}

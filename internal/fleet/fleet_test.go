@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"overview/orchestrator"
 )
 
 func TestApplyFollowsATurn(t *testing.T) {
@@ -537,5 +539,31 @@ func TestRunDigestTurnsHooksOff(t *testing.T) {
 	b, _ := os.ReadFile(argv)
 	if !strings.Contains(string(b), "--settings\n{\"disableAllHooks\":true}\n") {
 		t.Fatalf("claude ran with\n%s", b)
+	}
+}
+
+func TestLaunchWritesTheBuiltInInstructionsToTheDefaultDir(t *testing.T) {
+	dir := t.TempDir()
+	cwd, fake := filepath.Join(dir, "cwd"), filepath.Join(dir, "claude")
+	if err := os.WriteFile(fake, []byte(fmt.Sprintf("#!/bin/sh\npwd -P > %q\n", cwd)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, Exe: "/b/overview"}
+	home.OrchestratorDir = home.DefaultOrchestratorDir()
+	if _, err := home.launch(orchestratorState{Every: time.Hour, Model: "sonnet"}, "s-1"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home.OrchestratorDir, "AGENTS.md")); string(b) != orchestrator.Instructions || len(b) == 0 {
+		t.Fatalf("AGENTS.md holds %q", b)
+	}
+	want, _ := filepath.EvalSymlinks(home.OrchestratorDir)
+	if b, _ := os.ReadFile(cwd); strings.TrimSpace(string(b)) != want {
+		t.Fatalf("claude ran in %q, want %q", b, want)
+	}
+
+	// A directory a flag names keeps its own instructions, and has to have them.
+	home.OrchestratorDir = filepath.Join(dir, "elsewhere")
+	if _, err := home.launch(orchestratorState{Every: time.Hour, Model: "sonnet"}, "s-1"); err == nil {
+		t.Fatal("launched with no AGENTS.md")
 	}
 }

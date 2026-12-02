@@ -526,9 +526,10 @@ tmux has. `--issues` and `issues =` pick the `issues` CLI the same way, by
 default `issues` on your PATH. It is optional: if there is no `issues` on
 your PATH, nothing is wrong and overview works as before. One you name
 with `--issues` or `issues =` that cannot be run stops overview as it
-starts. `--orchestrator-dir` runs the orchestrator
-somewhere other than the `orchestrator/` directory beside the `bin/` that
-holds overview.
+starts. The orchestrator runs in `overview/orchestrator` under the config
+directory, and each start writes the instructions built into overview
+there as `AGENTS.md`. `--orchestrator-dir` runs it in a directory of your
+own instead, which has to hold its own `AGENTS.md`.
 
 The list itself runs as `overview view`, which overview starts in its tmux
 with every setting given as a flag, resolved, including the path of the
@@ -640,11 +641,12 @@ as after a restart of the machine. overview does not count that as the
 orchestrator: the footer says it is off, and `ensure` resumes its
 conversation.
 
-The orchestrator writes its draft to `orchestrator/digest.md`, which git
-ignores, and publishes from there. Claude Code otherwise moves a
-background session inside a git repository into a worktree of its own
-before its first edit, where the orchestrator may not write and publish
-does not look. So overview starts it with that isolation off, by setting
+The orchestrator writes its draft to `digest.md` in the directory it runs
+in, and publishes from there. Claude Code moves a background session that
+starts inside a git repository, as a directory given with
+`--orchestrator-dir` may be, into a worktree of its own before its first
+edit, where the orchestrator may not write and publish does not look. So
+overview starts it with that isolation off, by setting
 `worktree.bgIsolation` to `none` for this session alone.
 
 ## From another machine

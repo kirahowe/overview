@@ -18,7 +18,7 @@ type Home struct {
 	Dir    string // the config directory, absolute
 	Claude string // the claude binary to run
 	// OrchestratorDir is the directory the orchestrator session runs in,
-	// DefaultOrchestratorDir unless a flag says otherwise.
+	// the home's DefaultOrchestratorDir unless a flag says otherwise.
 	OrchestratorDir string
 	// User is the user's home directory, which short directory names in
 	// a digest are relative to.
