@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Keeps the digest orchestrator for one config directory alive under a
+# systemd user timer, the Linux counterpart of scripts/launchd. Every 15
+# minutes, and soon after the user's systemd starts, it runs `overview
+# orchestrator ensure`, which restarts a session that has gone silent. It
+# never starts one that was not started by hand with `overview orchestrator
+# start`.
+#
+#   scripts/systemd install <home>   write the units and start the timer
+#   scripts/systemd remove <home>    stop the timer and delete the units
+#   scripts/systemd print <home>     print the units without installing them
+#
+# <home> is what --home takes: a short name such as "work" for
+# ~/.claude-work, or a path. The units run the overview and claude on PATH
+# now, by their full paths, so install them first.
+set -euo pipefail
+
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[[ $# -eq 2 ]] || usage
+action=$1 home=$2
+# systemd runs the unit from /, so a relative path would point elsewhere.
+if [[ $home == */* && $home != /* && $home != "~"* ]]; then
+  home="$(cd "$home" && pwd)"
+fi
+
+# One timer per config directory, named after it like the view's header.
+name=$(basename "$home")
+name=${name#.claude-}
+name=$(printf '%s' "$name" | tr -c 'A-Za-z0-9_.-' '-')
+unit="overview-orchestrator-$name"
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+
+# A word of ExecStart, quoted for systemd, which also expands % specifiers.
+word() { local w=${1//\\/\\\\}; w=${w//\"/\\\"}; printf '"%s"' "${w//%/%%}"; }
+
+service() {
+  local overview claude
+  overview=$(command -v overview) || { echo "overview is not on PATH" >&2; exit 1; }
+  claude=$(command -v claude) || { echo "claude is not on PATH" >&2; exit 1; }
+  # The user's systemd starts units with its own PATH, so both are given
+  # by their paths.
+  cat <<EOF
+[Unit]
+Description=Restart overview's digest orchestrator for $name when it goes silent
+
+[Service]
+Type=oneshot
+ExecStart=$(word "$overview") orchestrator ensure --home $(word "$home") --claude $(word "$claude")
+# A restart leaves a background session behind. Without this, systemd
+# would kill it as soon as ensure exits.
+KillMode=process
+EOF
+}
+
+timer() {
+  cat <<EOF
+[Unit]
+Description=Check overview's digest orchestrator for $name every 15 minutes
+
+[Timer]
+OnStartupSec=1min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+case $action in
+  print)
+    echo "# $dir/$unit.service"
+    service
+    echo
+    echo "# $dir/$unit.timer"
+    timer
+    ;;
+  install)
+    overview orchestrator status --home "$home" >/dev/null # fails on a bad home
+    mkdir -p "$dir"
+    service >"$dir/$unit.service"
+    timer >"$dir/$unit.timer"
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$unit.timer"
+    echo "installed $unit; its log is journalctl --user -u $unit"
+    if [[ $(loginctl show-user "$USER" -p Linger --value 2>/dev/null) != yes ]]; then
+      echo "your systemd stops when you log out; to keep the timer running, run: sudo loginctl enable-linger $USER" >&2
+    fi
+    ;;
+  remove)
+    systemctl --user disable --now "$unit.timer" 2>/dev/null || true
+    rm -f "$dir/$unit.service" "$dir/$unit.timer"
+    systemctl --user daemon-reload
+    echo "removed $unit"
+    ;;
+  *)
+    usage
+    ;;
+esac

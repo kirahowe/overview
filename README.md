@@ -590,7 +590,19 @@ is an error, so a typo does not silently fall back to the default.
 
 ## Install
 
-overview needs tmux.
+overview runs on macOS and Linux, and needs tmux 3.8 or later and Claude
+Code. With an older tmux, such as the 3.4 or 3.5 a Linux distribution may
+ship, a pane that exits beside the list stays open. With Homebrew, which
+installs a current tmux too:
+
+```
+brew install kirahowe/tap/overview
+```
+
+overview runs the first `tmux` on your PATH, so on Linux put Homebrew's
+directory before `/usr/bin`, as `brew shellenv` does.
+
+Or from a checkout, with Go 1.27 or later:
 
 ```
 go build -o bin/overview . && ln -sf "$PWD/bin/overview" ~/.local/bin/overview
@@ -608,6 +620,12 @@ has loaded it, the list's title says "hook not installed":
 {"hooks": [{"type": "command", "command": "\"$HOME\"/.local/bin/overview hook"}]}
 ```
 
+That is the path of a build from a checkout. For a Homebrew install, use
+the path `brew --prefix` prints followed by `/bin/overview`, such as
+`/opt/homebrew/bin/overview` on a Mac or
+`/home/linuxbrew/.linuxbrew/bin/overview` on Linux. A full path works
+whatever PATH a session's hooks run with.
+
 Sessions that do not read `settings.json` have to be given the hook by their
 launcher. The hook finds the config directory from the transcript path that
 Claude Code hands it. overview's own digest runs start with every hook
@@ -615,17 +633,23 @@ turned off, so they never show up as sessions.
 
 Digests come from a background session, the orchestrator. `overview
 orchestrator start` starts it, and `stop` stands it down. Its schedule lives
-in the session itself and is lost when the process restarts, so on macOS a
-launchd agent runs `overview orchestrator ensure` every 15 minutes to restart
-it when it goes silent:
+in the session itself and is lost when the process restarts, so a timer
+runs `overview orchestrator ensure` every 15 minutes to restart it when it
+goes silent. On macOS that is a launchd agent, and on Linux a systemd
+user timer:
 
 ```
 scripts/launchd install work    # or remove, or print to see the agent first
+scripts/systemd install work    # the same on Linux
 ```
 
-The agent runs the `overview` and `claude` that are on your PATH when you
-install it, by their full paths, so it needs no PATH of its own. It logs
-to `~/Library/Logs/overview/`.
+Homebrew installs both scripts in `$(brew --prefix overview)/share/overview`.
+Each runs the `overview` and `claude` that are on your PATH when you
+install it, by their full paths, so it needs no PATH of its own. The
+launchd agent logs to `~/Library/Logs/overview/`, and the systemd timer
+to the journal, read with `journalctl --user -u
+overview-orchestrator-work`. A user's systemd stops when they log out
+unless lingering is on for them, which `install` says how to turn on.
 
 `overview orchestrator status` says how it is doing: not running, silent,
 or running but not publishing. Silent means it has not looked at the
@@ -658,6 +682,9 @@ so another machine needs only a terminal and ssh to reach them:
 ssh -t <host> 'zsh -lic "overview --home work"'
 ```
 
+Use the login shell the host has: `bash -lc` in place of `zsh -lic` on
+most Linux machines.
+
 That attaches to the same view, with every session still running. Each
 home's view is a tmux session of its own on the one server, so another
 home, from another terminal, attaches to its own view beside it. Leave
@@ -670,11 +697,11 @@ another needs nothing more.
 
 tmux has to know the far terminal, from a terminfo entry on the machine
 overview runs on. Ghostty's comes with Ghostty, but only its own shells
-can find it, so copy it to `~/.terminfo` once, from a Ghostty window
-there:
+can find it, so copy it to `~/.terminfo` there once, from a Ghostty
+window on the machine you type at:
 
 ```
-infocmp -x xterm-ghostty | tic -x -o ~/.terminfo -
+infocmp -x xterm-ghostty | ssh <host> -- tic -x -
 ```
 
 `y`, and a review's copy, reach the far terminal's clipboard through
@@ -704,3 +731,7 @@ and opens nothing.
 - Only sessions started inside overview's tmux can be shown live. A session
   started in another terminal stays there, and the right side only describes
   it.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
