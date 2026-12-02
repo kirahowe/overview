@@ -53,7 +53,7 @@ func New(t testing.TB, conf string) Socket {
 // Run runs one tmux command against the server and returns its output,
 // trimmed.
 func (s Socket) Run(args ...string) (string, error) {
-	cmd := exec.Command("tmux", append([]string{"-S", s.Path, "-f", s.conf}, args...)...)
+	cmd := exec.Command("tmux", append([]string{"-u", "-S", s.Path, "-f", s.conf}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

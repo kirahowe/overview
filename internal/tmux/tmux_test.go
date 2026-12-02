@@ -168,7 +168,8 @@ func TestAgainstRealTmux(t *testing.T) {
 			t.Fatalf("%s is still in %s", p.ID, p.Session)
 		}
 	}
-	if where[a.ID].TTY != a.TTY || !strings.HasPrefix(a.TTY, "ttys") {
+	// Named as ps names it: ttys004 on macOS, pts/4 on Linux.
+	if where[a.ID].TTY != a.TTY || a.TTY == "" || strings.HasPrefix(a.TTY, "/dev/") {
 		t.Fatalf("tty %q, listed as %q", a.TTY, where[a.ID].TTY)
 	}
 	layout, err := s.Layout(where[b.ID].Window)
@@ -300,7 +301,7 @@ func TestSocketPathIsTheNamedSocket(t *testing.T) {
 	if again, err := SocketPath(name); err != nil || again != path {
 		t.Fatalf("with a server running: %q, %v; want %q", again, err, path)
 	}
-	out, err := exec.Command("tmux", "-L", name, "list-panes", "-a", "-F", "#{pane_id}").Output()
+	out, err := exec.Command("tmux", "-u", "-L", name, "list-panes", "-a", "-F", "#{pane_id}").Output()
 	if err != nil || strings.TrimSpace(string(out)) != p.ID {
 		t.Fatalf("tmux -L %s sees %q, %v; want %s", name, out, err, p.ID)
 	}
@@ -710,12 +711,15 @@ func TestSplitCaptureAndPaste(t *testing.T) {
 		t.Fatalf("the buffer should go with the paste: %q", out)
 	}
 	tmuxtest.Wait(t, "the paste to arrive whole", func() (bool, string) {
-		_, out, err := s.Live(target.ID)
+		// The whole history, since how much of the long line the terminal
+		// echoes, and so how far it scrolls, differs between macOS and
+		// Linux.
+		out, err := s.run("capture-pane", "-p", "-J", "-S", "-", "-t", target.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// cat echoes the typed line, then writes it back after Enter.
-		return strings.Count(out, "second line xxxxxxxxxx") == 2, out
+		return strings.Count(out, "second line xxxxxxxxxx") == 2, out[max(0, len(out)-400):]
 	})
 }
 

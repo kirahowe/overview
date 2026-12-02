@@ -1,0 +1,11 @@
+{:id 7
+ :title "Fix TestCockpitIssuesCard failing on Linux"
+ :status :inbox
+ :type :bug
+ :priority :p3
+ :created "2026-12-02"
+ :updated "2026-12-02"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "7-fix-testcockpitissuescard-failing-on-linux.md"}

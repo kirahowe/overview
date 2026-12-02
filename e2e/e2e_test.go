@@ -71,7 +71,7 @@ func private(t *testing.T, name string, views ...string) server {
 }
 
 func (s server) run(args ...string) (string, error) {
-	out, err := exec.Command("tmux", append([]string{"-L", s.name}, args...)...).CombinedOutput()
+	out, err := exec.Command("tmux", append([]string{"-u", "-L", s.name}, args...)...).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
 

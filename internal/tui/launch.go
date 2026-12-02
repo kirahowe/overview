@@ -101,7 +101,7 @@ func Launch(home fleet.Home, socket, dir string, settings []string, cwd string) 
 	}
 	// The client passes the terminal's environment, TERM and the rest, on
 	// to tmux unread.
-	return syscall.Exec(tmuxPath, []string{"tmux", "-S", srv.Socket(), "attach-session", "-t", "=" + session}, os.Environ())
+	return syscall.Exec(tmuxPath, []string{"tmux", tmux.UTF8, "-S", srv.Socket(), "attach-session", "-t", "=" + session}, os.Environ())
 }
 
 // buildOf names the build of the binary at exe by its path and a hash of

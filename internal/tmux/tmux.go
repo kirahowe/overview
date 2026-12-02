@@ -73,7 +73,7 @@ const paneFields = 24
 // Pane is one tmux pane.
 type Pane struct {
 	ID      string // "%3", kept while the pane lives, wherever it moves
-	TTY     string // "ttys012", as ps names it
+	TTY     string // as ps names it: "ttys012" on macOS, "pts/3" on Linux
 	Session string
 	Window  string // "@2"
 	W, H    int
@@ -150,9 +150,15 @@ func runner(base []string) func(args ...string) (string, error) {
 	return func(args ...string) (string, error) { return feed("", args...) }
 }
 
+// UTF8 is the flag that puts a tmux client in UTF-8 mode, whatever the
+// locale says. Out of it, as with no LANG set on a fresh Linux machine,
+// tmux prints a tab in a format as _, which breaks every parse here, and
+// an attached client draws the view's rules as _ too.
+const UTF8 = "-u"
+
 func feeder(base []string) func(stdin string, args ...string) (string, error) {
 	return func(stdin string, args ...string) (string, error) {
-		cmd := exec.Command("tmux", append(base, args...)...)
+		cmd := exec.Command("tmux", append(append([]string{UTF8}, base...), args...)...)
 		cmd.Stdin = strings.NewReader(stdin)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
