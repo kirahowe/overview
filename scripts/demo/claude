@@ -1,0 +1,395 @@
+#!/usr/bin/env bb
+;; A stand-in for Claude Code, for recording overview's demo. It never
+;; talks to a model. It plays a scene from the demo home: draws a session
+;; screen, writes the transcript and hook record overview reads, lists
+;; itself in `claude agents --json`, stops at permission prompts until a
+;; key answers them, and answers review notes with `overview review reply`.
+;;
+;;   claude agents --json        the live sessions of $CLAUDE_CONFIG_DIR
+;;   claude -p ...               prints the demo's next digest
+;;   claude --demo-scene <id>    plays that scene from scenes.edn
+;;   claude [prompt]             a new session, with a scene matched by
+;;                               its prompt, or the default one
+(require '[babashka.fs :as fs]
+         '[babashka.process :as p]
+         '[cheshire.core :as json]
+         '[clojure.edn :as edn]
+         '[clojure.java.io :as io]
+         '[clojure.string :as str])
+
+(def home (or (System/getenv "CLAUDE_CONFIG_DIR")
+              (binding [*out* *err*] (println "claude (demo): no CLAUDE_CONFIG_DIR") (System/exit 1))))
+(def demo-dir (fs/path home "demo"))
+(def live-dir (fs/path demo-dir "live"))
+
+(defn alive? [pid]
+  (and pid (.isPresent (java.lang.ProcessHandle/of (long pid)))))
+
+;; ---------------------------------------------------------------- agents
+
+(defn list-agents []
+  (let [files (when (fs/exists? live-dir) (fs/glob live-dir "*.json"))
+        live (keep #(try (json/parse-string (slurp (str %)))
+                         (catch Exception _ nil))
+                   files)]
+    (println (json/generate-string (filter #(alive? (get % "pid")) live)))))
+
+(when (= "agents" (first *command-line-args*))
+  (list-agents)
+  (System/exit 0))
+
+(when (some #{"-p" "--print"} *command-line-args*)
+  ;; Read the prompt overview pipes in, then answer with the prepared digest.
+  (slurp *in*)
+  (let [f (fs/path demo-dir "digest-next.md")]
+    (println (if (fs/exists? f) (slurp (str f)) "## Finished\n- Nothing new.")))
+  (System/exit 0))
+
+;; ---------------------------------------------------------------- scene
+
+(def scenes (edn/read-string (slurp (str (fs/path demo-dir "scenes.edn")))))
+(def args *command-line-args*)
+(def scene-id (second (drop-while #(not= "--demo-scene" %) args)))
+(def opening (when-not scene-id (first args)))
+
+(def scene
+  (or (some #(when (= scene-id (:id %)) %) (:scenes scenes))
+      (when opening
+        (some #(when (and (:match %) (str/includes? opening (:match %))) %) (:scenes scenes)))
+      (:default scenes)))
+
+(def cwd (str (fs/cwd)))
+(def session-id (str (random-uuid)))
+(def pid (.pid (java.lang.ProcessHandle/current)))
+(def now-ms (System/currentTimeMillis))
+(def started-ms (- now-ms (* 60000 (:started-ago scene 0))))
+(def session-name (or (:name scene)
+                      (str (fs/file-name cwd) "-" (subs session-id 0 4))))
+(def transcript
+  (str (fs/path home "projects" (str/replace cwd #"[^A-Za-z0-9]" "-") (str session-id ".jsonl"))))
+
+(fs/create-dirs live-dir)
+(fs/create-dirs (fs/parent transcript))
+(fs/create-dirs (fs/path home "overview" "sessions"))
+
+(defn iso [ms] (str (java.time.Instant/ofEpochMilli ms)))
+
+(defn append-transcript! [m]
+  (spit transcript (str (json/generate-string (merge {:sessionId session-id :cwd cwd} m)) "\n") :append true))
+
+(defn record-turn! [kind text ms]
+  (append-transcript!
+   (case kind
+     :user {:type "user" :timestamp (iso ms) :message {:role "user" :content text}}
+     :assistant {:type "assistant" :timestamp (iso ms)
+                 :message {:role "assistant" :content [{:type "text" :text text}]}})))
+
+(defn write-atomic! [path s]
+  (let [tmp (str path ".tmp")]
+    (spit tmp s)
+    (fs/move tmp path {:replace-existing true})))
+
+;; What `claude agents --json` reports, and what the hook would record.
+(defn publish! [state since-ms reason]
+  (write-atomic! (str (fs/path live-dir (str session-id ".json")))
+                 (json/generate-string
+                  (cond-> {:pid pid :cwd cwd :kind "interactive" :sessionId session-id
+                           :name session-name :startedAt started-ms
+                           :status (case state :working "busy" :blocked "waiting" :idle "idle")}
+                    (= state :blocked) (assoc :waitingFor "dialog open"))))
+  (write-atomic! (str (fs/path home "overview" "sessions" (str session-id ".json")))
+                 (json/generate-string
+                  (cond-> {:session_id session-id :cwd cwd :transcript transcript
+                           :state (name state) :since (iso since-ms)}
+                    reason (assoc :reason reason)))))
+
+;; ---------------------------------------------------------------- screen
+
+(def esc "\u001b[")
+(def orange (str esc "38;5;173m"))
+(def dim (str esc "2m"))
+(def bold (str esc "1m"))
+(def green (str esc "38;5;114m"))
+(def red (str esc "38;5;167m"))
+(def grey (str esc "38;5;245m"))
+(def reset (str esc "0m"))
+
+(def ui (atom {:blocks [] :state :idle :draft "" :verb "Thinking" :spin-from now-ms :perm nil}))
+
+(defn size []
+  (try
+    (let [[r c] (str/split (str/trim (:out (p/sh {:in (io/file "/dev/tty")} "stty" "size"))) #"\s+")]
+      [(parse-long r) (parse-long c)])
+    (catch Exception _ [40 100])))
+
+(defn wrap [text width]
+  (let [width (max 10 width)]
+    (mapcat (fn [para]
+              (if (str/blank? para)
+                [""]
+                (loop [words (str/split para #" ") line "" out []]
+                  (if-let [w (first words)]
+                    (let [cand (if (= line "") w (str line " " w))]
+                      (if (and (> (count cand) width) (not= line ""))
+                        (recur (rest words) w (conj out line))
+                        (recur (rest words) cand out)))
+                    (conj out line)))))
+            (str/split-lines text))))
+
+(defn indent-lines [first-prefix prefix lines]
+  (map-indexed (fn [i l] (str (if (zero? i) first-prefix prefix) l)) lines))
+
+(defn block-lines [b w]
+  (case (:kind b)
+    :user (concat (indent-lines (str grey "> ") (str grey "  ") (wrap (:text b) (- w 4)))
+                  [(str reset)])
+    :say (concat (indent-lines "⏺ " "  " (wrap (:text b) (- w 4))) [""])
+    :tool (concat [(str green "⏺ " reset bold (:name b) reset "(" (:arg b) ")")]
+                  (when (:result b) [(str dim "  ⎿  " (:result b) reset)])
+                  (map #(str dim "     " % reset) (:detail b))
+                  [""])
+    :denied (concat [(str red "⏺ " reset bold (:name b) reset "(" (:arg b) ")")]
+                    [(str dim "  ⎿  " reset red "User rejected the command" reset)] [""])
+    []))
+
+(def spin-frames ["·" "✢" "✳" "✶" "✻" "✽" "✻" "✶" "✳" "✢"])
+
+(defn perm-box [{:keys [tool arg desc]} w]
+  (let [inner (- w 4)
+        pad (fn [s vis] (str "│ " s (apply str (repeat (max 0 (- inner vis)) " ")) " │"))
+        line (fn [s] (pad s (count s)))
+        rule (apply str (repeat (- w 2) "─"))]
+    [(str orange "╭" rule "╮" reset)
+     (line (str tool " command"))
+     (line "")
+     (line (str "  " arg))
+     (line (str "  " desc))
+     (line "")
+     (line "Do you want to proceed?")
+     (pad (str orange "❯ 1. Yes" reset) 8)
+     (line "  2. Yes, and don't ask again this session")
+     (line "  3. No, and tell Claude what to do differently")
+     (str orange "╰" rule "╯" reset)]))
+
+(defn frame []
+  (let [[rows cols] (size)
+        {:keys [blocks state draft verb spin-from perm]} @ui
+        w (max 20 (dec cols))
+        where (str (fs/file-name (fs/parent cwd)) "/" (fs/file-name cwd))
+        header [(str orange "✻ " reset bold "Claude Code" reset grey "  " where reset) ""]
+        body (vec (mapcat #(block-lines % w) blocks))
+        secs (let [s (quot (- (System/currentTimeMillis) spin-from) 1000)]
+               (if (< s 60) (str s) (str (quot s 60) "m " (mod s 60))))
+        tick (quot (System/currentTimeMillis) 120)
+        spinner (when (= state :working)
+                  [(str orange (nth spin-frames (mod tick (count spin-frames))) " " verb "…" reset
+                        grey " (" secs "s · esc to interrupt)" reset) ""])
+        rule (str grey (apply str (repeat w "─")) reset)
+        bottom (if (= state :blocked)
+                 (perm-box perm w)
+                 [rule (str "❯ " draft (when (not= state :blocked) (str esc "7m " reset))) rule
+                  (str grey "  ? for shortcuts" reset)])
+        foot (vec (concat spinner bottom))
+        room (max 0 (- rows (count foot) (count header)))
+        shown (take-last room body)
+        lines (concat header shown (repeat (- room (count shown)) "") foot)]
+    (str esc "?25l" esc "H"
+         (str/join (str esc "K\r\n") (take rows lines))
+         esc "K" esc "J")))
+
+(defn draw! []
+  (let [out System/out
+        b (.getBytes (frame) "UTF-8")]
+    (.write out b 0 (alength b))
+    (.flush out)))
+
+;; ---------------------------------------------------------------- play
+
+(def answers (java.util.concurrent.LinkedBlockingQueue.))
+
+(defn add-block! [b] (swap! ui update :blocks conj b))
+
+;; The first time a scene enters :since-state (by default, its first
+;; state), that state has lasted :since-ago minutes, so its age in the
+;; list reads as a real one.
+(def backdate (atom (* 60000 (:since-ago scene 0))))
+
+(defn set-state! [state & {:keys [reason]}]
+  (let [now (System/currentTimeMillis)
+        aged? (or (nil? (:since-state scene)) (= state (:since-state scene)))
+        since (- now (if aged? @backdate 0))]
+    (when aged? (reset! backdate 0))
+    (swap! ui assoc :state state :spin-from since)
+    (publish! state since reason)))
+
+(def verbs ["Thinking" "Pondering" "Percolating" "Noodling" "Synthesizing" "Puzzling" "Cogitating"])
+
+(defn spin! [secs]
+  (swap! ui assoc :verb (rand-nth verbs))
+  (Thread/sleep (long (* 1000 secs))))
+
+(defn run-step! [[kind & more]]
+  (case kind
+    :title (append-transcript! {:type "ai-title" :aiTitle (first more)})
+    :say (let [[text secs] more]
+           (spin! (or secs 2))
+           (add-block! {:kind :say :text text})
+           (record-turn! :assistant text (System/currentTimeMillis)))
+    :tool (let [[tname arg result secs detail] more]
+            (spin! (or secs 2))
+            (add-block! {:kind :tool :name tname :arg arg :result result :detail detail}))
+    :write (let [[path content] more
+                 f (fs/path cwd path)]
+             (fs/create-dirs (fs/parent f))
+             (spit (str f) content))
+    :replace (let [[path from to] more
+                   f (str (fs/path cwd path))]
+               (spit f (str/replace (slurp f) from to)))
+    :shell (p/sh {:dir cwd} "sh" "-c" (first more))
+    :sleep (Thread/sleep (long (* 1000 (first more))))
+    ;; Works until the recording's storyboard says to go on, so a beat
+    ;; such as a permission prompt lands while the camera is on it.
+    :await (let [f (fs/path demo-dir "signals" (first more))]
+             (swap! ui assoc :verb (rand-nth verbs))
+             (while (not (fs/exists? f)) (Thread/sleep 200)))
+    :permission (let [[tname arg desc] more]
+                  (spin! 1.5)
+                  (swap! ui assoc :perm {:tool tname :arg arg :desc desc})
+                  (set-state! :blocked :reason (str "Claude needs your permission to use " tname))
+                  (let [a (.take answers)]
+                    (swap! ui assoc :perm nil)
+                    (set-state! :working)
+                    (if (= a :no)
+                      (do (add-block! {:kind :denied :name tname :arg arg})
+                          (throw (ex-info "denied" {:denied true})))
+                      (add-block! {:kind :tool :name tname :arg arg :result (or (nth more 3 nil) "Done")}))))
+    :reply (let [[text secs] more]
+             (spin! (or secs 2))
+             (add-block! {:kind :say :text text})
+             (record-turn! :assistant text (System/currentTimeMillis)))
+    nil))
+
+(defn run-steps! [steps]
+  (try
+    (doseq [s steps] (run-step! s))
+    (catch clojure.lang.ExceptionInfo e
+      (when-not (:denied (ex-data e)) (throw e)))))
+
+;; Review notes arrive as one paste naming the command to answer with.
+(defn answer-review! [text]
+  (let [ids (map second (re-seq #"(?m)^\[([^\]]+)\] " text))
+        cmd (second (re-find #"(?m)^\s+(.+? review) reply --store" text))
+        store (second (re-find #"review reply --store (\S+)" text))
+        unquote #(str/replace % #"^'|'$" "")
+        r (:review scene)]
+    (run-step! [:say (or (:ack r) "Reading your review notes.") 2])
+    (doseq [s (:steps r)] (run-step! s))
+    (doseq [id (distinct ids)]
+      (spin! 1.5)
+      (let [reply (or (:reply r) "Done.")]
+        (p/sh {:in reply} (unquote cmd) "reply" "--store" (unquote store) id)
+        (add-block! {:kind :tool :name "Bash" :arg (str "overview review reply " id)
+                     :result "Reply added to the thread"})))
+    (run-step! [:reply (or (:done r) "I've answered the note in its thread.") 1.5])))
+
+(defn submit! [text]
+  (add-block! {:kind :user :text (if (str/starts-with? text "Review notes on your changes")
+                                   (first (str/split-lines text))
+                                   text)})
+  (record-turn! :user text (System/currentTimeMillis))
+  (append-transcript! {:type "last-prompt" :lastPrompt text})
+  (set-state! :working)
+  (if (str/starts-with? text "Review notes on your changes")
+    (answer-review! text)
+    (run-steps! (or (:on-prompt scene) [[:reply "Done." 3]])))
+  (set-state! :idle))
+
+;; ---------------------------------------------------------------- input
+
+(def prompts (java.util.concurrent.LinkedBlockingQueue.))
+
+(defn read-input []
+  (let [in System/in
+        buf (StringBuilder.)
+        pasting (atom false)]
+    (loop []
+      (let [c (.read in)]
+        (when (>= c 0)
+          (let [ch (char c)
+                {:keys [state]} @ui]
+            (cond
+              ;; escape sequences: bracketed paste, arrows and the like
+              (= c 27)
+              (let [seq-str (loop [s ""]
+                              (let [n (.read in)
+                                    s (str s (char n))]
+                                (if (or (re-matches #"\[[0-9;]*[~A-Za-z]" s) (> (count s) 8))
+                                  s
+                                  (recur s))))]
+                (case seq-str
+                  "[200~" (reset! pasting true)
+                  "[201~" (reset! pasting false)
+                  nil))
+
+              (= state :blocked)
+              (case ch
+                (\1 \return \y) (.put answers :yes)
+                \2 (.put answers :yes)
+                \3 (.put answers :no)
+                nil)
+
+              @pasting
+              (swap! ui update :draft str (if (= ch \return) "\n" ch))
+
+              (= ch \return)
+              (let [d (:draft @ui)]
+                (when-not (str/blank? d)
+                  (swap! ui assoc :draft "")
+                  (.put prompts d)))
+
+              (#{127 8} c) (swap! ui update :draft #(if (seq %) (subs % 0 (dec (count %))) %))
+              (>= c 32) (swap! ui update :draft str ch)
+              :else nil))
+          (recur))))))
+
+;; ---------------------------------------------------------------- main
+
+(p/sh {:in (io/file "/dev/tty")} "stty" "raw" "-echo")
+(print (str esc "?2004h" esc "2J"))
+(flush)
+
+;; What happened before the recording: shown at once, and written to the
+;; transcript with times spread over the session's age.
+(let [past (:past scene)
+      n (max 1 (count past))
+      span (- now-ms started-ms 60000)]
+  (doseq [[i [kind & more]] (map-indexed vector past)]
+    (let [at (+ started-ms (quot (* i span) n))]
+      (case kind
+        :user (do (add-block! {:kind :user :text (first more)})
+                  (record-turn! :user (first more) at)
+                  (append-transcript! {:type "last-prompt" :lastPrompt (first more)}))
+        :say (do (add-block! {:kind :say :text (first more)})
+                 (record-turn! :assistant (first more) at))
+        :tool (let [[tname arg result detail] more]
+                (add-block! {:kind :tool :name tname :arg arg :result result :detail detail}))
+        nil))))
+(when-let [t (:title scene)] (append-transcript! {:type "ai-title" :aiTitle t}))
+
+(future (loop [] (try (draw!) (catch Exception _)) (Thread/sleep 200) (recur)))
+(future (read-input))
+
+(if (seq (:steps scene))
+  (do (set-state! :working)
+      (when opening
+        (add-block! {:kind :user :text opening})
+        (record-turn! :user opening (System/currentTimeMillis))
+        (append-transcript! {:type "last-prompt" :lastPrompt opening}))
+      (run-steps! (:steps scene))
+      (set-state! :idle))
+  (do (set-state! :idle)
+      (when opening (.put prompts opening))))
+
+(loop []
+  (submit! (.take prompts))
+  (recur))

@@ -1,0 +1,490 @@
+#!/usr/bin/env bb
+;; Records overview's README demo against a fleet that is entirely made
+;; up: throwaway projects, a throwaway Claude config directory, the
+;; stand-in claude beside this script, and two private tmux servers. It
+;; never reads or touches the real overview socket, config or homes.
+;;
+;;   scripts/demo/record up   --dir <dir>   build the sandbox and start the view
+;;   scripts/demo/record play --dir <dir>   record the storyboard, write the gif
+;;   scripts/demo/record down --dir <dir>   stop everything the sandbox started
+;;   scripts/demo/record all  --dir <dir>   the three in turn
+;;   scripts/demo/record render --dir <dir> the gif and mp4 again, from demo.cast
+;;
+;; <dir> must not exist yet for `up`, and holds everything it makes. The
+;; recording lands in <dir>/demo.cast, demo.gif and demo.mp4.
+(require '[babashka.fs :as fs]
+         '[babashka.process :as p]
+         '[cheshire.core :as json]
+         '[clojure.edn :as edn]
+         '[clojure.string :as str])
+
+(def here (fs/parent (fs/absolutize *file*)))
+(def repo (fs/parent (fs/parent here)))
+
+(defn arg [flag default]
+  (or (second (drop-while #(not= flag %) *command-line-args*)) default))
+
+(def cmd (first *command-line-args*))
+(def root (some-> (arg "--dir" nil) fs/absolutize str))
+(def cols (parse-long (arg "--cols" "160")))
+(def rows (parse-long (arg "--rows" "46")))
+
+(when-not (and root (#{"up" "play" "down" "all" "render"} cmd))
+  (binding [*out* *err*]
+    (println "usage: scripts/demo/record up|play|down|all|render --dir <dir> [--cols 160] [--rows 46]"))
+  (System/exit 2))
+
+;; The view runs with a HOME of its own in the sandbox, so the projects
+;; under its code/projects are listed by their names, and nothing reads
+;; the real home's dotfiles.
+(def user-home (str (fs/path root "home")))
+(def home (str (fs/path user-home ".claude-demo")))
+(def config (str (fs/path user-home ".config" "overview")))
+(def work (str (fs/path user-home "code" "projects")))
+(def state-file (str (fs/path root "state.edn")))
+(def tag (str (.pid (java.lang.ProcessHandle/current))))
+(def scenes (edn/read-string (slurp (str (fs/path here "scenes.edn")))))
+
+(defn sh! [opts & args]
+  (let [r (apply p/sh opts args)]
+    (when-not (zero? (:exit r))
+      (throw (ex-info (str "failed: " (str/join " " args) "\n" (:err r) (:out r)) {})))
+    (:out r)))
+
+(defn tmux [sock & args] (apply p/sh "tmux" "-L" sock args))
+(defn tmux! [sock & args] (apply sh! {} "tmux" "-L" sock args))
+
+(defn wait-for [what f]
+  (loop [n 0]
+    (cond (f) true
+          (> n 300) (throw (ex-info (str "timed out waiting for " what) {}))
+          :else (do (Thread/sleep 100) (recur (inc n))))))
+
+(defn iso [ms] (str (java.time.Instant/ofEpochMilli ms)))
+(defn ago [minutes] (- (System/currentTimeMillis) (* 60000 minutes)))
+
+;; ------------------------------------------------------------------ projects
+
+(def files
+  {"payments-api"
+   {"go.mod" "module payments-api\n\ngo 1.27\n"
+    "internal/tax/round.go"
+    "package tax\n\nimport \"math\"\n\n// Round returns the amount rounded to whole cents.\nfunc Round(amount float64) float64 {\n\treturn math.Floor(amount*100) / 100\n}\n\n// Total adds tax to a subtotal.\nfunc Total(subtotal, rate float64) float64 {\n\treturn Round(subtotal) + Round(subtotal*rate)\n}\n"
+    "internal/invoices/model.go" "package invoices\n\n// Invoice is one bill sent to a customer.\ntype Invoice struct {\n\tID     string\n\tAmount int64\n}\n"
+    "internal/charges/handler.go" "package charges\n\n// CreateCharge charges a card once.\nfunc CreateCharge() {}\n"
+    "migrations/0041_invoice_lines.sql" "CREATE TABLE invoice_lines (id bigint primary key);\n"}
+   "web-dashboard"
+   {"package.json" "{\n  \"name\": \"web-dashboard\",\n  \"private\": true\n}\n"
+    "src/app/root.tsx" "export function Root() {\n  return null\n}\n"
+    "src/theme/tokens.ts" "export const tokens = {}\n"}
+   "infra"
+   {"modules/staging_tls/main.tf" "resource \"tls_private_key\" \"staging\" {\n  algorithm = \"ECDSA\"\n}\n"}
+   "docs-site"
+   {"content/_index.md" "# Docs\n"}
+   "ml-evals"
+   {"pyproject.toml" "[project]\nname = \"ml-evals\"\n"}})
+
+;; What the rounding session changed after it started, for its review.
+(def rounding-change
+  {"internal/tax/round.go"
+   "package tax\n\nimport \"math\"\n\n// Round returns the amount rounded to whole cents, half away from zero.\nfunc Round(amount float64) float64 {\n\treturn math.Round(amount*100) / 100\n}\n\n// Total adds tax to a subtotal. Tax is computed on the unrounded\n// subtotal and rounded once, so line items no longer drift by a cent.\nfunc Total(subtotal, rate float64) float64 {\n\treturn Round(subtotal + subtotal*rate)\n}\n"
+   "internal/tax/round_test.go"
+   "package tax\n\nimport \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tfor _, c := range []struct{ sub, rate, want float64 }{\n\t\t{19.99, 0.13, 22.59},\n\t\t{100.00, 0.05, 105.00},\n\t\t{0.10, 0.13, 0.11},\n\t} {\n\t\tif got := Total(c.sub, c.rate); got != c.want {\n\t\t\tt.Errorf(\"Total(%v, %v) = %v, want %v\", c.sub, c.rate, got, c.want)\n\t\t}\n\t}\n}\n"})
+
+;; payments-api tracks its work with the issues tool. #2 is the rounding
+;; fix in review, #3 the one the demo starts a session on with s.
+(def payments-issues
+  [["Move invoices onto the ledger table" "start" "1"]
+   ["Tax totals are a cent off on some invoices" "review" "1"]
+   ["Add idempotency keys to POST /charges" "ready" "1"
+    "## Why
+
+A client that retries POST /charges after a timeout can charge a card
+twice. Support saw four double charges last month, all from the mobile
+app's retry on a slow network.
+
+## Acceptance
+
+- [ ] POST /charges accepts an Idempotency-Key header
+- [ ] A retry with the same key returns the first response and charges nothing
+- [ ] Keys expire after 24 hours
+- [ ] The API reference documents the header
+"]
+   ["Retry webhook deliveries with backoff" "ready" "2"
+    "## Why
+
+A merchant's endpoint that is down for a minute loses every webhook sent
+in that minute. We send once and give up.
+
+## Acceptance
+
+- [ ] Failed deliveries retry with exponential backoff for up to 3 days
+- [ ] The dashboard shows each attempt
+"]
+   ["Expire unused API keys after 90 days" "ready" "3"]
+   ["Bump the Stripe API version" "inbox" "3"]])
+
+(defn write-files! [root m]
+  (doseq [[path content] m]
+    (let [f (fs/path root path)]
+      (fs/create-dirs (fs/parent f))
+      (spit (str f) content))))
+
+(defn git! [root & args]
+  ;; Committed two hours back, so each session's review starts from it.
+  (let [date (iso (ago 120))]
+    (apply sh! {:dir root :extra-env {"HOME" user-home "GIT_AUTHOR_DATE" date "GIT_COMMITTER_DATE" date}}
+           "git" "-c" "user.name=Demo" "-c" "user.email=demo@example.com" "-c" "commit.gpgsign=false" args)))
+
+(defn issues-bin [] (some-> (fs/which "issues") str))
+
+(defn make-projects! []
+  (doseq [[project m] files]
+    (let [root (str (fs/path work project))]
+      (write-files! root m)
+      (git! root "init" "-q" "-b" "main")
+      (when (and (= project "payments-api") (issues-bin))
+        (let [issues! #(apply sh! {:dir root :extra-env {"HOME" user-home}} (issues-bin) %&)]
+          (issues! "init" "--id" "payments-api")
+          (doseq [[title status prio details] payments-issues]
+            (let [out (issues! "add" title "-p" (str "p" prio))
+                  id (or (re-find #"\d+" out) (throw (ex-info (str "no id in " out) {})))]
+              (when details
+                (spit (str/trim (issues! "details" id)) details))
+              (when (not= status "inbox") (issues! "set" id "status" "ready"))
+              (when (#{"start" "review"} status) (issues! "start" id))
+              (when (= status "review") (issues! "review" id "--force"))))))
+      (git! root "add" "-A")
+      (git! root "commit" "-q" "-m" "Start")))
+  (write-files! (str (fs/path work "payments-api")) rounding-change))
+
+;; ------------------------------------------------------------------ digests
+
+(def digest-now
+  "## Needs your attention
+
+- **payments-api-7f3a** (payments-api): The ledger migration is waiting on your approval
+  - Do: Approve `psql -f migrations/0042_ledger.sql` in the session
+  - Why: It writes to the dev database, so it asked first.
+- **web-dashboard-91c2** (web-dashboard): The React 19 upgrade stopped on a question about the legacy reports pages
+  - Do: Say whether to convert the class components to hooks now or keep them behind a compat shim
+- **payments-api-2b8e** (payments-api): The tax rounding fix is ready for review as payments-api#2
+  - Do: Review it with `v` and approve or send it back
+
+## Finished
+
+- **docs-site-4d10** (docs-site): Wrote the onboarding guide, six pages, all links checked
+
+## In progress
+
+- **web-dashboard-c37a** (web-dashboard): Dark mode toggle, theme tokens done, settings panel next
+- **infra-88f1** (infra): Rotating the staging TLS certificates before Friday's expiry
+- **ml-evals-5e02** (ml-evals): Retrieval prompt v7 is through 244 of 400 eval cases, ahead of v6 so far
+")
+
+(def digest-before
+  "## Finished
+
+- **docs-site-4d10** (docs-site): Drafted the setup page of the onboarding guide
+
+## In progress
+
+- **payments-api-7f3a** (payments-api): Moving invoices onto the ledger table
+- **ml-evals-5e02** (ml-evals): Started the eval run for retrieval prompt v7
+")
+
+;; What `D` writes during the recording: the stand-in claude answers the
+;; digest's prompt with this, which tells what the storyboard did.
+(def digest-next
+  "## Needs your attention
+
+- **infra-88f1** (infra): The staging certificate swap is waiting on your approval
+  - Do: Approve `terraform apply -target=module.staging_tls` in the session
+  - Why: It replaces the certificates staging serves right now.
+- **payments-api-2b8e** (payments-api): Your rounding note is answered, and the fix uses banker's rounding now
+  - Do: Read the reply with `v`, resolve the note with `x`, then approve payments-api#2
+
+## Finished
+
+- **payments-api-7f3a** (payments-api): Applied the ledger migration, and all 214 tests pass
+  - Do: Check the backfill numbers before the old invoice_lines columns go
+- **docs-site-4d10** (docs-site): Wrote the onboarding guide, six pages, all links checked
+
+## In progress
+
+- **web-dashboard-91c2** (web-dashboard): Converting the legacy reports pages to hooks, one commit per page
+- **payments-api-c41d** (payments-api): Adding idempotency keys to POST /charges for payments-api#3
+- **web-dashboard-c37a** (web-dashboard): Dark mode toggle, settings panel under way
+- **ml-evals-5e02** (ml-evals): Retrieval prompt v7 scores 0.82 against v6's 0.74, 301 of 400 cases in
+")
+
+(defn stamp [ms]
+  (.format (java.time.format.DateTimeFormatter/ofPattern "EEE d MMM HH:mm")
+           (.atZone (java.time.Instant/ofEpochMilli ms) (java.time.ZoneId/systemDefault))))
+
+(defn file-stamp [ms]
+  (.format (java.time.format.DateTimeFormatter/ofPattern "yyyyMMdd-HHmmss")
+           (.atZone (java.time.Instant/ofEpochMilli ms) (java.time.ZoneId/systemDefault))))
+
+(defn write-digests! []
+  (let [d (fs/path home "overview" "digests")]
+    (fs/create-dirs d)
+    (doseq [[minutes body] [[75 digest-before] [8 digest-now]]]
+      (let [ms (ago minutes)
+            f (str (fs/path d (str (file-stamp ms) ".md")))]
+        (spit f (str "# " (stamp ms) "\n\n" body))
+        (fs/set-last-modified-time f ms)))
+    (spit (str (fs/path home "overview" "digest-cursor")) (str (iso (ago 8)) "\n"))
+    (spit (str (fs/path home "demo" "digest-next.md")) digest-next)))
+
+;; The orchestrator is a listed background session with a process, which
+;; is all the footer asks of it. A sleep stands in for its process.
+(defn fake-orchestrator! []
+  (let [proc (p/process {:out :discard :err :discard} "sleep" "86400")
+        pid (.pid (:proc proc))
+        live (fs/path home "demo" "live")]
+    (fs/create-dirs live)
+    (spit (str (fs/path live "orchestrator.json"))
+          (json/generate-string {:pid pid :cwd (str (fs/path root "orchestrator")) :kind "background"
+                                 :id "orch1" :sessionId "orchestrator" :name "overview-orchestrator"
+                                 :status "idle" :state "idle" :startedAt (ago 300)}))
+    (spit (str (fs/path home "overview" "orchestrator.json"))
+          (json/generate-string {:session_id "orchestrator" :every 3600000000000 :model "sonnet"
+                                 :started_at (iso (ago 300))}))
+    (spit (str (fs/path home "overview" "orchestrator-heartbeat")) (str (iso (ago 4)) "\n"))
+    pid))
+
+;; ------------------------------------------------------------------ tmux
+
+;; overview's own tmux.conf, plus what lets colour and ctrl+[ reach it
+;; through the outer tmux that the recording watches.
+(defn inner-conf []
+  (let [src (slurp (str (fs/path repo "internal" "tui" "launch.go")))
+        conf (second (re-find #"(?s)const defaultConf = `(.*?)`" src))]
+    (str conf "\n# demo: the outer tmux is the terminal here\n"
+         "set -as terminal-features \",tmux-256color:RGB:extkeys\"\n")))
+
+(def outer-conf
+  "set -g default-terminal tmux-256color
+set -as terminal-features ',xterm-256color:RGB:extkeys'
+set -s extended-keys always
+set -s extended-keys-format csi-u
+set -s escape-time 10
+set -g prefix None
+unbind C-b
+set -g status on
+set -g status-position bottom
+set -g status-style 'bg=#21252b,fg=#abb2bf'
+set -g status-left-length 300
+set -g status-right-length 80
+set -g status-left ''
+set -g status-right '#[fg=#5c6370]overview · a made-up fleet '
+set -g window-status-format ''
+set -g window-status-current-format ''
+")
+
+(defn view-ready? [inner]
+  (let [r (tmux inner "list-panes" "-a" "-F" "#{@overview-list}")]
+    (and (zero? (:exit r)) (str/includes? (:out r) "1"))))
+
+(defn listed [] (json/parse-string (:out (p/sh {:extra-env {"CLAUDE_CONFIG_DIR" home}} (str (fs/path here "claude")) "agents" "--json"))))
+
+(defn up! []
+  (when (fs/exists? root)
+    (throw (ex-info (str root " exists; record up makes it fresh") {})))
+  (doseq [d [config work (fs/path home "demo") (fs/path root "bin") (fs/path root "orchestrator")]]
+    (fs/create-dirs d))
+  (println "building overview")
+  (sh! {:dir (str repo)} "go" "build" "-o" (str (fs/path root "bin" "overview")) ".")
+  (fs/copy (fs/path here "scenes.edn") (fs/path home "demo" "scenes.edn"))
+  (println "making projects")
+  (make-projects!)
+  (write-digests!)
+  (let [orch (fake-orchestrator!)
+        inner (str "ovdemo-" tag)
+        outer (str "ovdemo-term-" tag)
+        ov (str (fs/path root "bin" "overview"))]
+    (spit state-file (pr-str {:inner inner :outer outer :orch orch}))
+    ;; A dev server for the terminals: `vite` by name, sleeping by nature.
+    (fs/copy "/bin/sleep" (fs/path root "bin" "vite"))
+    ;; A copied system binary is killed on launch until it is signed again.
+    (sh! {} "codesign" "-f" "-s" "-" (str (fs/path root "bin" "vite")))
+    (spit (str (fs/path root "bin" "dev-server"))
+          (str "#!/bin/sh\nprintf '\\n  \\033[32m\\033[1mVITE\\033[0m v6.0.3  ready in \\033[1m412\\033[0m ms\\n\\n'\n"
+               "printf '  \\033[32m➜\\033[0m  \\033[1mLocal\\033[0m:   \\033[36mhttp://localhost:5173/\\033[0m\\n'\n"
+               "printf '  \\033[2m➜  Network: use --host to expose\\033[0m\\n\\n'\n"
+               "printf '\\033[2m10:41:07\\033[0m \\033[36m[vite]\\033[0m hmr update /src/theme/tokens.ts\\n'\n"
+               "exec " (fs/path root "bin" "vite") " 86400\n"))
+    (fs/set-posix-file-permissions (fs/path root "bin" "dev-server") "rwxr-xr-x")
+    (spit (str (fs/path config "config"))
+          (str "home = " home "\nsocket = " inner "\ntheme = one-dark\n"
+               "claude = " (fs/path here "claude") "\n"
+               (when-let [i (issues-bin)] (str "issues = " i "\n"))))
+    (spit (str (fs/path config "tmux.conf")) (inner-conf))
+    (spit (str (fs/path root "outer.conf")) outer-conf)
+    (println "starting the view on" inner)
+    (tmux! outer "-f" (str (fs/path root "outer.conf")) "new-session" "-d" "-s" "demo"
+           "-x" (str cols) "-y" (str rows) "-c" work
+           "env" "-u" "TMUX" (str "HOME=" user-home) ov "--config" config)
+    (wait-for "the view" #(view-ready? inner))
+    (spit state-file (pr-str {:inner inner :outer outer :orch orch
+                              :paths (vec (for [s [inner outer]]
+                                            (str/trim (tmux! s "display-message" "-p" "#{socket_path}"))))}))
+    (let [sorted (sort-by #(- (:started-ago %)) (filter :project (:scenes scenes)))]
+      (doseq [s sorted]
+        (tmux! inner "new-window" "-d" "-t" "=overview-demo:" "-c" (str (fs/path work (:project s)))
+               "-e" (str "CLAUDE_CONFIG_DIR=" home)
+               (str (fs/path here "claude")) "--demo-scene" (:id s))
+        (Thread/sleep 150))
+      (tmux! inner "new-window" "-d" "-t" "=overview-demo:" "-c" (str (fs/path work "web-dashboard"))
+             (str (fs/path root "bin" "dev-server")))
+      (wait-for "every session listed" #(>= (count (listed)) (inc (count sorted)))))
+    (Thread/sleep 3000)
+    ;; The cursor on the first session, and the list wide enough for whole
+    ;; titles. The view keeps a width only once it has seen it beside a
+    ;; session, as after a drag, so the resize waits for the move.
+    (let [list-pane (some #(let [[id l] (str/split % #" ")] (when (= l "1") id))
+                          (str/split-lines (tmux! inner "list-panes" "-a" "-F" "#{pane_id} #{@overview-list}")))]
+      (tmux! inner "send-keys" "-t" list-pane "j")
+      (Thread/sleep 2000)
+      (tmux! inner "resize-pane" "-t" list-pane "-x" "62"))
+    (Thread/sleep 2000)
+    (println "the view is up: tmux -L" outer "attach -t demo")))
+
+;; ------------------------------------------------------------------ play
+
+(defn state [] (edn/read-string (slurp state-file)))
+
+(defn caption! [outer keys what]
+  (tmux! outer "set" "-g" "status-left"
+         (if keys
+           (str "#[bg=#61afef,fg=#21252b,bold] " keys " #[bg=#21252b,fg=#abb2bf,nobold]  " what)
+           (str "#[fg=#abb2bf]  " what))))
+
+(defn press! [outer & keys]
+  (doseq [k keys]
+    (tmux! outer "send-keys" "-t" "=demo:" k)
+    (Thread/sleep 90)))
+
+(defn type! [outer text]
+  (doseq [c text]
+    (tmux! outer "send-keys" "-t" "=demo:" "-l" (str c))
+    (Thread/sleep 45)))
+
+(defn pause [s] (Thread/sleep (long (* 1000 s))))
+
+;; The storyboard. Each beat captions the keys it presses, then presses
+;; them, so the gif says what is happening.
+(defn signal! [name]
+  (let [d (fs/path home "demo" "signals")]
+    (fs/create-dirs d)
+    (spit (str (fs/path d name)) "")))
+
+(defn storyboard [{:keys [outer]}]
+  (let [beat (fn [keys what & actions]
+               (caption! outer keys what)
+               (pause 0.7)
+               (doseq [a actions] (a)))
+        k (fn [& ks] #(apply press! outer ks))
+        ks (fn [gap & ks] #(doseq [x ks] (press! outer x) (pause gap)))
+        t (fn [s] #(type! outer s))
+        w (fn [s] #(pause s))]
+    (beat nil "Seven Claude sessions in five projects, each named by its own title. ! is blocked, ? asked you something." (w 4))
+    (beat "j k" "move through the list. The session beside it is live, not a preview" (ks 1.1 "j" "j" "j" "j"))
+    (beat "n" "jump to the next session that needs you. This one is stuck on a permission prompt" (w 0.3) (k "n") (w 2.5))
+    (beat "enter" "the keyboard goes into the session" (k "Enter") (w 1.2))
+    (beat "1" "approve it right there" (k "1") (w 2.5))
+    (beat "ctrl+[" "back to the list" (k "C-[") (w 1.3))
+    (beat "n" "the next one asked a question before it goes on" (k "n") (w 2.5))
+    (beat "enter" "answer it" (k "Enter") (w 0.6) (t "Convert them now, one commit per page") (w 0.4) (k "Enter") (w 2))
+    (beat "ctrl+[" "back to the list. Both are working again" (k "C-[") (w 2))
+    (beat "esc j" "panels mode: hjkl moves between panes. Down to the agents, sorted by who needs you first" (k "Escape") (w 0.8) (k "j") (w 1.2) (k "Enter") (w 0.6))
+    (beat "j k" "the cursor among the agents. The list above marks where each one lives" (ks 0.9 "j" "j" "k"))
+    (beat "esc k" "and back up to the list" (k "Escape") (w 0.6) (k "k") (w 0.6) (k "Enter") (w 1))
+    (beat nil "meanwhile infra's session reaches a terraform apply. It goes to the top of the agents, and the title counts it" #(signal! "certs") (w 4))
+    (beat "/" "search: the rounding fix is done and waiting for review" (k "/") (t "round") (w 0.8) (k "Escape") (w 1.2))
+    (beat "v" "review its changes, from when the session started" (k "v") (w 2.5))
+    (beat "j c" "a note on a line" (ks 0.18 "j" "j" "j" "j" "j" "j" "j") (w 0.5) (k "c") (w 0.4)
+          (t "Finance reconciles with banker's rounding, so halves go to the even cent.") (w 0.4) (k "Enter") (w 1.2))
+    (beat "s" "send it to the session's prompt. The agent makes the change, and the diff reloads" (k "s") (w 10))
+    (beat "N" "its reply is in the note's thread. Only you resolve a note" (k "N") (w 3.5))
+    (beat "q" "close the review" (k "q") (w 1.2))
+    (beat "o" "the project's cockpit: its sessions, uncommitted changes and issues" (k "o") (w 3))
+    (beat "l j" "into the issues" (k "l") (w 0.8) (ks 0.8 "j" "j" "k") (k "h") (w 0.5))
+    (beat "s" "start a session on an issue" (k "s") (w 1.2) (t "idem") (w 2.2))
+    (beat "enter" "it starts with a prompt that names the issue, and gets its title" (k "Enter") (w 5))
+    (beat "ctrl+[" "back to the list" (k "C-[") (w 1.2))
+    (beat "d" "the digest: what needs you, what finished, what is still going. A background session writes one each hour" (k "d") (w 4))
+    (beat "D" "or write one now, from the transcripts since the last" (k "D") (w 5) (ks 0.5 "j" "j" "j" "j") (w 2))
+    (beat "esc" "back to the fleet" (k "Escape") (w 2))
+    (beat nil "overview: every Claude session, what needs you first, and never a mouse" (w 4))))
+
+;; One Dark, to match the view's default theme: background, foreground,
+;; then the 16 ANSI colours.
+(def agg-theme
+  (str/join "," ["282c34" "abb2bf"
+                 "282c34" "e06c75" "98c379" "e5c07b" "61afef" "c678dd" "56b6c2" "abb2bf"
+                 "5c6370" "e06c75" "98c379" "e5c07b" "61afef" "c678dd" "56b6c2" "ffffff"]))
+
+(defn render! [cast]
+  (let [gif (str (fs/strip-ext cast) ".gif")
+        mp4 (str (fs/strip-ext cast) ".mp4")]
+    ;; Twice the size it is read at. GitHub shrinks the gif to the README's
+    ;; width and a retina screen draws it at half its pixels, so at 15px
+    ;; the text came out soft either way. It costs size: about 9 MB.
+    (sh! {} "agg" "--theme" agg-theme "--font-size" "30" "--idle-time-limit" "3"
+         ;; Claude Code's ⏺ is an emoji to most fonts: STIX draws it as text,
+         ;; Menlo the spinner's stars and Apple Symbols the ⎿.
+         "--text-font-family" "JetBrainsMono Nerd Font Mono,JetBrains Mono,Menlo,STIX Two Math,Apple Symbols"
+         "--font-dir" (str (fs/path (System/getProperty "user.home") "Library" "Fonts"))
+         "--font-dir" "/System/Library/Fonts" "--font-dir" "/System/Library/Fonts/Supplemental"
+         cast gif)
+    (sh! {} "ffmpeg" "-y" "-loglevel" "error" "-i" gif "-movflags" "faststart" "-pix_fmt" "yuv420p"
+         "-crf" "18" "-tune" "animation" "-vf" "scale=trunc(iw/2)*2:trunc(ih/2)*2" mp4)
+    (println "wrote" gif "and" mp4)))
+
+(defn play! []
+  (let [{:keys [outer] :as st} (state)
+        cast (str (fs/path root "demo.cast"))
+        rec (p/process {:extra-env {"TERM" "xterm-256color"} :out :inherit :err :inherit}
+                       "asciinema" "rec" "--headless" "--quiet" "--overwrite"
+                       "--window-size" (str cols "x" rows)
+                       "-c" (str "tmux -L " outer " attach -t demo") cast)]
+    (caption! outer nil "")
+    (pause 2)
+    (storyboard st)
+    (caption! outer nil "")
+    (pause 1)
+    (tmux outer "detach-client" "-s" "demo")
+    @rec
+    (println "recorded" cast)
+    (render! cast)))
+
+;; ------------------------------------------------------------------ down
+
+(defn agents-socket [socket-path session]
+  (let [md (java.security.MessageDigest/getInstance "SHA-256")
+        sum (.digest md (.getBytes (str socket-path "\u0000" session) "UTF-8"))]
+    (str (fs/path (fs/parent socket-path)
+                  (str "ov-" (apply str (map #(format "%02x" (bit-and % 0xff)) (take 6 sum))) ".sock")))))
+
+(defn down! []
+  (let [{:keys [inner outer orch paths]} (state)]
+    (doseq [[sock session path] [[inner "overview-demo" (first paths)] [outer nil (second paths)]]]
+      (let [path (or path "")]
+        (tmux sock "kill-server")
+        (when (= (str (fs/file-name path)) sock)
+          (fs/delete-if-exists path)
+          (when session (fs/delete-if-exists (agents-socket path session))))))
+    ;; The orchestrator's stand-in, by the pid saved when it started.
+    (let [ps (:out (p/sh "ps" "-o" "command=" "-p" (str orch)))]
+      (when (str/starts-with? (str/trim ps) "sleep 86400")
+        (p/sh "kill" (str orch))))
+    (println "stopped the sandbox's servers")))
+
+(case cmd
+  "up" (up!)
+  "play" (play!)
+  "down" (down!)
+  "render" (render! (str (fs/path root "demo.cast")))
+  "all" (do (up!) (try (play!) (finally (down!)))))

@@ -4,6 +4,13 @@ A terminal view of every Claude Code session running under one config
 directory, with a periodic digest of what the sessions did and what is
 waiting on you.
 
+![overview moving between seven Claude Code sessions, approving a permission prompt, answering a question, reviewing a change and reading the digest, all from the keyboard](https://github.com/kirahowe/overview/releases/download/v0.1.0/demo.gif)
+
+The fleet in the demo is made up: `scripts/demo/claude` stands in for
+Claude Code, and `scripts/demo/record` drives overview through it and
+records the gif. [scripts/demo/README.md](scripts/demo/README.md) says
+how to record it again.
+
 ```
 overview --home work        # live view of ~/.claude-work
 overview sessions           # print the sessions once

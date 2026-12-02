@@ -1,0 +1,110 @@
+;; The fleet the demo records: what each stand-in session has done before
+;; the recording starts (:past), what it does while it runs (:steps), and
+;; what it does with a prompt typed into it (:on-prompt) or with review
+;; notes sent to it (:review). Ages are minutes before the recording.
+{:scenes
+ [{:id "ledger" :project "payments-api" :name "payments-api-7f3a"
+   :title "Move invoices onto the ledger table" :started-ago 41
+   :since-ago 6 :since-state :blocked
+   :past [[:user "Move invoices onto the ledger table. The old invoice_lines columns can go once nothing reads them."]
+          [:say "I'll start with the invoice model and every query that touches invoice_lines."]
+          [:tool "Grep" "invoice_lines" "Found 14 matches in 6 files"]
+          [:tool "Read" "internal/invoices/model.go" "Read 182 lines"]
+          [:tool "Write" "migrations/0042_ledger.sql" "Wrote 38 lines"]
+          [:tool "Update" "internal/invoices/store.go" "Updated with 41 additions and 57 removals"]
+          [:say "The store reads from ledger_entries now. Next I'll apply the migration to the dev database and run the suite."]]
+   :steps [[:permission "Bash" "psql \"$DEV_DATABASE_URL\" -f migrations/0042_ledger.sql"
+            "Apply the ledger migration to the dev database" "ALTER TABLE · CREATE INDEX · 3 statements"]
+           [:tool "Bash" "go test ./..." "ok  payments-api/internal/invoices  1.84s" 4]
+           [:reply "Migration applied, and invoices read from the ledger now. All 214 tests pass. I left the old columns in place until you've checked the backfill numbers." 3]]}
+
+  {:id "rounding" :project "payments-api" :name "payments-api-2b8e"
+   :title "Fix rounding in invoice tax totals" :started-ago 58 :since-ago 12
+   :past [[:user "Work on payments-api#2: Tax totals are a cent off on some invoices"]
+          [:say "Round truncates instead of rounding, and Total rounds twice. I'll fix both and add a table test."]
+          [:tool "Read" "internal/tax/round.go" "Read 13 lines"]
+          [:tool "Update" "internal/tax/round.go" "Updated with 5 additions and 3 removals"]
+          [:tool "Write" "internal/tax/round_test.go" "Wrote 24 lines"]
+          [:tool "Bash" "go test ./internal/tax" "ok  payments-api/internal/tax  0.21s"]
+          [:say "Fixed. Round now rounds half away from zero, and Total rounds once, on the taxed amount. The new table test covers the invoices from the bug report. I've marked payments-api#2 for review."]]
+   :review {:ack "Reading your review notes."
+            :steps [[:tool "Read" "internal/tax/round.go" "Read 14 lines" 1]
+                    [:replace "internal/tax/round.go" "math.Round(amount*100)" "math.RoundToEven(amount*100)"]
+                    [:replace "internal/tax/round.go" "half away from zero" "half to even"]
+                    [:tool "Update" "internal/tax/round.go" "Updated with 2 additions and 2 removals" 1.5]
+                    [:tool "Bash" "go test ./internal/tax" "ok  payments-api/internal/tax  0.19s" 1.5]]
+            :reply "Switched to math.RoundToEven, so halves go to the even cent the way finance reconciles. The table test now has the .5 cases."
+            :done "Done. Banker's rounding is in, and the tests pass."}}
+
+  {:id "react19" :project "web-dashboard" :name "web-dashboard-91c2"
+   :title "Upgrade the dashboard to React 19" :started-ago 33 :since-ago 9
+   :past [[:user "Upgrade the dashboard to React 19"]
+          [:tool "Bash" "pnpm up react@19 react-dom@19" "Packages: +2 -2"]
+          [:tool "Bash" "pnpm typecheck" "Found 23 errors in 7 files"]
+          [:tool "Update" "src/app/root.tsx" "Updated with 6 additions and 9 removals"]
+          [:say "Everything outside legacy/ builds on React 19 now. The legacy reports pages still use class components with componentWillReceiveProps, which React 19 removed. Should I convert them to hooks now, or keep them behind a compat shim and leave that for a follow-up?"]]
+   :on-prompt [[:say "Converting them now, one commit per page." 2]
+               [:tool "Read" "src/legacy/reports/RevenueReport.tsx" "Read 211 lines" 4]
+               [:tool "Update" "src/legacy/reports/RevenueReport.tsx" "Updated with 64 additions and 88 removals" 25]
+               [:tool "Bash" "pnpm test reports" "12 passed" 30]
+               [:tool "Read" "src/legacy/reports/ChurnReport.tsx" "Read 174 lines" 30]
+               [:tool "Update" "src/legacy/reports/ChurnReport.tsx" "Updated with 51 additions and 70 removals" 40]
+               [:tool "Bash" "pnpm test reports" "19 passed" 40]
+               [:reply "All four report pages are hooks now, one commit each, and the build is clean on React 19." 60]]}
+
+  {:id "darkmode" :project "web-dashboard" :name "web-dashboard-c37a"
+   :title "Add a dark mode toggle to settings" :started-ago 19 :since-ago 3
+   :past [[:user "Add a dark mode toggle to the settings page. Follow the system setting until someone picks one."]
+          [:tool "Read" "src/theme/tokens.ts" "Read 96 lines"]
+          [:tool "Update" "src/theme/tokens.ts" "Updated with 48 additions and 2 removals"]]
+   :steps [[:tool "Read" "src/settings/AppearancePanel.tsx" "Read 77 lines" 20]
+           [:tool "Update" "src/settings/AppearancePanel.tsx" "Updated with 31 additions" 30]
+           [:tool "Write" "src/theme/useColorScheme.ts" "Wrote 42 lines" 30]
+           [:tool "Bash" "pnpm test settings" "8 passed" 30]
+           [:tool "Update" "src/settings/AppearancePanel.test.tsx" "Updated with 26 additions" 30]
+           [:tool "Bash" "pnpm test settings" "11 passed" 40]
+           [:tool "Bash" "pnpm lint" "No problems" 40]
+           [:reply "Settings has a Light / Dark / System toggle now. System follows prefers-color-scheme and is the default." 20]]}
+
+  {:id "certs" :project "infra" :name "infra-88f1"
+   :title "Rotate the staging TLS certificates" :started-ago 24 :since-ago 2
+   :past [[:user "Rotate the staging TLS certificates, they expire on Friday"]
+          [:tool "Bash" "terraform plan -target=module.staging_tls" "Plan: 2 to add, 0 to change, 2 to destroy"]]
+   :steps [[:tool "Read" "modules/staging_tls/main.tf" "Read 64 lines" 6]
+           [:tool "Update" "modules/staging_tls/main.tf" "Updated with 4 additions and 4 removals" 9]
+           [:tool "Bash" "terraform validate" "Success! The configuration is valid." 8]
+           [:tool "Bash" "terraform plan -target=module.staging_tls" "Plan: 2 to add, 0 to change, 2 to destroy" 12]
+           [:await "certs"]
+           [:permission "Bash" "terraform apply -target=module.staging_tls"
+            "Replace the staging certificates" "Apply complete! Resources: 2 added, 0 changed, 2 destroyed."]
+           [:reply "The new certificates are live on staging and valid until next December." 4]]}
+
+  {:id "onboarding" :project "docs-site" :name "docs-site-4d10"
+   :title "Write the onboarding guide" :started-ago 95 :since-ago 27
+   :past [[:user "Write an onboarding guide for new contributors: setup, the test suite, and how we review."]
+          [:tool "Write" "content/onboarding/index.md" "Wrote 84 lines"]
+          [:tool "Write" "content/onboarding/setup.md" "Wrote 121 lines"]
+          [:tool "Bash" "hugo --panicOnWarning" "Built 214 pages in 812 ms"]
+          [:say "The guide is up in content/onboarding, six pages, and every link checks out."]]}
+
+  {:id "evals" :project "ml-evals" :name "ml-evals-5e02"
+   :title "Benchmark the new retrieval prompt" :started-ago 47 :since-ago 31
+   :past [[:user "Run the new retrieval prompt against the full eval set and compare it with last week's"]
+          [:tool "Bash" "uv run evals run --suite retrieval --prompt v7" "Running 400 cases…"]]
+   :steps [[:tool "Bash" "uv run evals status" "244 of 400 done · accuracy so far 0.81 (v6: 0.74)" 60]
+           [:tool "Bash" "uv run evals status" "301 of 400 done · accuracy so far 0.82" 90]
+           [:tool "Bash" "uv run evals status" "362 of 400 done · accuracy so far 0.82" 120]
+           [:reply "v7 scores 0.82 against v6's 0.74 on the full set." 60]]}
+
+  {:id "idempotency" :match "#3:" :name "payments-api-c41d"
+   :title "Add idempotency keys to POST /charges"
+   :steps [[:title "Add idempotency keys to POST /charges"]
+           [:say "I'll look at how charges are created and where a retry can double-charge." 3]
+           [:tool "Grep" "func CreateCharge" "Found 2 matches in 2 files" 3]
+           [:tool "Read" "internal/charges/handler.go" "Read 146 lines" 3]
+           [:tool "Write" "migrations/0043_idempotency_keys.sql" "Wrote 17 lines" 6]
+           [:tool "Update" "internal/charges/handler.go" "Updated with 38 additions and 4 removals" 8]
+           [:tool "Bash" "go test ./internal/charges" "ok  payments-api/internal/charges  0.92s" 10]
+           [:reply "POST /charges takes an Idempotency-Key header now, and a retry returns the first response." 20]]}]
+
+ :default {:steps [[:reply "What would you like to work on?" 2]]}}

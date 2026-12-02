@@ -53,6 +53,11 @@ See README.md for behaviour and docs/ for design notes.
   itself is tested in `internal/tmux`. It builds only
   with `-tags e2e`, so the gate skips it; run it after changing launch,
   the view, tmux handling or reviews.
+- `scripts/demo/record all --dir <new dir>` remakes the README's demo
+  gif in about two minutes, against a made-up fleet on private tmux
+  servers. The gif is attached to the v0.1.0 release, not kept in the
+  repo. Rerun it when a change alters what the demo shows, and follow
+  `scripts/demo/README.md` for checking and uploading it.
 - Never point a test or a trial run at the `overview` socket, not even to
   read it. Use `--socket <name>` and `--config <dir>`.
 - Go 1.27 or later, no cgo.
