@@ -59,7 +59,8 @@ func parseProcs(out string) map[int]proc {
 			continue
 		}
 		tty := f[2]
-		if tty == "??" || tty == "-" {
+		// No controlling terminal: "??" on macOS, "?" in Linux's procps.
+		if tty == "??" || tty == "?" || tty == "-" {
 			tty = ""
 		}
 		procs[pid] = proc{ppid: ppid, tty: tty, comm: strings.Join(f[3:], " ")}

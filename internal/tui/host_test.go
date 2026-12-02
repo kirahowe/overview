@@ -48,6 +48,34 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
+// psLinux is the same table as procps on Linux prints it: "?" for no
+// terminal, pts/N for one, and tmux's server under its process title. The
+// user is in over ssh, through sshd-session as OpenSSH 9.8 and later run it.
+const psLinux = `      1       0 ?        systemd
+   1203       1 ?        sshd
+   5100    1203 ?        sshd-session
+   5102    5100 pts/0    bash
+   5104    5102 pts/0    tmux: client
+   5200       1 ?        tmux: server
+   5209    5200 pts/1    bash
+   5210    5209 pts/1    claude
+   5300       1 ?        claude
+`
+
+func TestPlacesLinux(t *testing.T) {
+	rows := []fleet.Row{row("term", "overview-5f", "", 5210), row("bare", "cron", "", 5300)}
+	ttys, hosts := places(parseProcs(psLinux), rows)
+	if len(ttys) != 1 || ttys[5210] != "pts/1" {
+		t.Fatalf("ttys %v", ttys)
+	}
+	if want := map[int]world.Host{5300: {}}; fmt.Sprint(hosts) != fmt.Sprint(want) {
+		t.Fatalf("hosts %v, want %v", hosts, want)
+	}
+	if !overNetwork(parseProcs(psLinux), 5104) {
+		t.Fatal("a tmux client under sshd-session is not over the network")
+	}
+}
+
 func TestAppBundle(t *testing.T) {
 	for comm, want := range map[string]string{
 		"/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)": "Visual Studio Code|/Applications/Visual Studio Code.app",
