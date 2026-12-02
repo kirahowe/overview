@@ -23,6 +23,10 @@ import (
 	"overview/internal/tui"
 )
 
+// version is the release, which a release build sets with
+// -ldflags "-X main.version=<version>".
+var version = "dev"
+
 const usage = `overview: watch the Claude Code sessions of one config directory
 
   overview [flags]            open the live view in overview's tmux, starting
@@ -40,6 +44,7 @@ const usage = `overview: watch the Claude Code sessions of one config directory
                               tmux with every setting as a flag (internal)
   overview stage              the pane the view draws details into (internal)
   overview themes [name]      list the themes, or print one as a file to edit
+  overview version            print overview's version
   overview review notes|reply|addressed --store <file> ...
                               read and answer the notes of a review (for
                               the agent; see overview review help)
@@ -86,6 +91,9 @@ func main() {
 	switch cmd {
 	case "hook":
 		fleet.Hook(os.Stdin)
+		return
+	case "version":
+		fmt.Println("overview", version)
 		return
 	case "stage":
 		tui.Stage()

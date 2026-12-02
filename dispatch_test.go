@@ -39,6 +39,7 @@ func TestParseCLI(t *testing.T) {
 		{"long help flag", []string{"--help"}, "", nil, true, true},
 		{"help after command", []string{"sessions", "-h"}, "", nil, true, true},
 		{"hook first", []string{"hook"}, "hook", []string{}, false, false},
+		{"version", []string{"version"}, "version", []string{}, false, false},
 		{"review keeps its flags", []string{"review", "view", "--store", "s"}, "review", []string{"view", "--store", "s"}, false, false},
 		{"hook after flags", []string{"--home", "x", "hook"}, "", nil, true, false},
 		{"review after flags", []string{"--home", "x", "review"}, "", nil, true, false},
