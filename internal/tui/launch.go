@@ -80,12 +80,10 @@ func Launch(home fleet.Home, socket, dir string, settings []string, cwd string) 
 	if err := writeConf(conf); err != nil {
 		return err
 	}
-	exe, err := os.Executable()
+	// ~/.local/bin/overview and its target are one build.
+	exe, err := fleet.Executable()
 	if err != nil {
 		return err
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real // ~/.local/bin/overview and its target are one build
 	}
 	build, err := buildOf(exe)
 	if err != nil {

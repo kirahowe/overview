@@ -713,3 +713,27 @@ func TestPropParseDigestReadsWhatTheInstructionsAskFor(t *testing.T) {
 		}
 	})
 }
+
+// lasting only ever swaps exe for a path that resolves back to it.
+func TestLastingResolvesToExeProp(t *testing.T) {
+	segs := []string{"Cellar", "opt", "bin", "overview", "0.1.0", "prefix", ""}
+	rapid.Check(t, func(t *rapid.T) {
+		parts := rapid.SliceOfN(rapid.SampledFrom(segs), 0, 7).Draw(t, "parts")
+		exe := "/" + filepath.Join(parts...)
+		links := map[string]string{}
+		for _, p := range rapid.SliceOfN(rapid.SampledFrom(segs), 0, 7).Draw(t, "link") {
+			links["/"+p] = exe
+		}
+		resolve := func(p string) (string, error) {
+			if r, ok := links[p]; ok {
+				return r, nil
+			}
+			return p, nil
+		}
+		if got := lasting(exe, resolve); got != exe {
+			if r, _ := resolve(got); r != exe {
+				t.Fatalf("lasting(%s) = %s, which resolves to %s", exe, got, r)
+			}
+		}
+	})
+}

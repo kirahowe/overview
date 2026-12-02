@@ -19,12 +19,9 @@ const OrchestratorName = "overview-orchestrator"
 // orchestrator's instructions, so it has to be the one in this repository:
 // the orchestrator/ beside the bin/ that holds the real binary.
 func DefaultOrchestratorDir() string {
-	exe, err := os.Executable()
+	exe, err := Executable()
 	if err != nil {
 		return ""
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
 	}
 	return filepath.Join(filepath.Dir(filepath.Dir(exe)), "orchestrator")
 }

@@ -263,7 +263,7 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 	case !filepath.IsAbs(orchDir):
 		orchDir = filepath.Join(cwd, orchDir)
 	}
-	exe, err := os.Executable()
+	exe, err := fleet.Executable()
 	if err != nil {
 		return fleet.Home{}, err
 	}
@@ -336,7 +336,7 @@ func reviewCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	exe, err := os.Executable()
+	exe, err := fleet.Executable()
 	if err != nil {
 		return err
 	}

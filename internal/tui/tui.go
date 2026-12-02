@@ -288,7 +288,7 @@ func Run(v View) error {
 	}
 	m.reviewArgs = []string{"--theme", v.ThemeArg, "--config", v.ConfigDir, "--socket-path", v.Socket}
 	socket, session := v.Socket, v.Session
-	exe, err := os.Executable()
+	exe, err := fleet.Executable()
 	if err != nil {
 		return err
 	}
