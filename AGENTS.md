@@ -58,6 +58,8 @@ See README.md for behaviour and docs/ for design notes.
   servers. The gif is attached to the v0.1.0 release, not kept in the
   repo. Rerun it when a change alters what the demo shows, and follow
   `scripts/demo/README.md` for checking and uploading it.
+- `docs/releasing.md` is the release runbook: tag, tap formula, GitHub
+  release.
 - Never point a test or a trial run at the `overview` socket, not even to
   read it. Use `--socket <name>` and `--config <dir>`.
 - Go 1.27 or later, no cgo.
