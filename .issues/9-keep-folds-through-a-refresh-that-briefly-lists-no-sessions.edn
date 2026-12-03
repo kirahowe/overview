@@ -1,0 +1,11 @@
+{:id 9
+ :title "Keep folds through a refresh that briefly lists no sessions"
+ :status :inbox
+ :type :bug
+ :priority :p3
+ :created "2026-12-03"
+ :updated "2026-12-03"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md"}

@@ -1,0 +1,11 @@
+{:id 8
+ :title "Keep a session beside the list when you rename it into a folded group"
+ :status :inbox
+ :type :bug
+ :priority :p3
+ :created "2026-12-03"
+ :updated "2026-12-03"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md"}
