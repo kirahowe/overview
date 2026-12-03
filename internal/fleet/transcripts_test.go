@@ -196,6 +196,8 @@ func TestRowsTakeTheirFactsFromTheTranscript(t *testing.T) {
 		bashResult("2026-10-23T10:00:02Z", "toolu_1", false),
 		reply("2026-10-23T10:00:05Z", "Done?"),
 		`{"type":"ai-title","aiTitle":"The title"}`,
+		`{"type":"custom-title","customTitle":"Named","sessionId":"s-1"}`,
+		`{"type":"ai-title","aiTitle":"A later title"}`,
 		`{"type":"last-prompt","lastPrompt":"x"}`,
 	)
 	script := filepath.Join(t.TempDir(), "claude")
@@ -208,7 +210,7 @@ echo '[{"pid":1,"cwd":"/w/a","kind":"interactive","startedAt":1000,"sessionId":"
 		t.Fatalf("rows %+v, %v", rows, err)
 	}
 	r := rows[0]
-	if r.Title != "The title" || r.LastPrompt != "x" || r.LastReply != "Done?" || !r.LastReplyAt.Equal(ts("2026-10-23T10:00:05Z")) {
+	if r.Title != "Named" || r.LastPrompt != "x" || r.LastReply != "Done?" || !r.LastReplyAt.Equal(ts("2026-10-23T10:00:05Z")) {
 		t.Fatalf("row %+v", r)
 	}
 	if r.Hooked || r.Since.IsZero() {

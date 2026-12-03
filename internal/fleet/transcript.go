@@ -21,6 +21,7 @@ type entry struct {
 	Timestamp   time.Time `json:"timestamp"`
 	Cwd         string    `json:"cwd"`
 	AiTitle     string    `json:"aiTitle"`
+	CustomTitle string    `json:"customTitle"`
 	LastPrompt  string    `json:"lastPrompt"`
 	Message     struct {
 		Content json.RawMessage `json:"content"`
@@ -107,13 +108,16 @@ func readThread(path string, since time.Time) (Thread, error) {
 	defer f.Close()
 	th := Thread{SessionID: strings.TrimSuffix(filepath.Base(path), ".jsonl")}
 	var turns []Turn
+	var aiTitle, customTitle string
 	eachEntry(f, func(e entry) {
 		if e.Cwd != "" {
 			th.Cwd = e.Cwd
 		}
 		switch {
 		case e.Type == "ai-title":
-			th.Title = e.AiTitle
+			aiTitle = e.AiTitle
+		case e.Type == "custom-title":
+			customTitle = strings.TrimSpace(e.CustomTitle)
 		case e.IsSidechain || e.IsMeta:
 		case e.Type == "user":
 			if t := e.text(); t != "" {
@@ -126,6 +130,7 @@ func readThread(path string, since time.Time) (Thread, error) {
 			}
 		}
 	})
+	th.Title = folded{aiTitle: aiTitle, customTitle: customTitle}.title()
 	for _, t := range turns {
 		if t.At.After(since) || t.ReplyAt.After(since) {
 			th.Turns = append(th.Turns, t)

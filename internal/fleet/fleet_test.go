@@ -607,3 +607,14 @@ func TestClaudeEnvironDropsAnInheritedConfigDir(t *testing.T) {
 		}
 	}
 }
+
+func TestReadThreadNamesTheSessionByItsOwnersName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sess1234.jsonl")
+	os.WriteFile(path, []byte(transcript+`{"type":"custom-title","customTitle":"auth: refresh","sessionId":"sess1234"}
+{"type":"ai-title","aiTitle":"Generated later"}
+`), 0o644)
+	th, err := readThread(path, time.Time{})
+	if err != nil || th.Title != "auth: refresh" {
+		t.Fatalf("thread %+v, %v", th, err)
+	}
+}

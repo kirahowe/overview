@@ -217,8 +217,9 @@ the nearest parent directory with a `.jj` or `.git` in it, or the session's
 own directory when there is none, and projects are in alphabetical order.
 Every entry takes one line. Inside a project, sessions are listed newest
 started first, and a session keeps its place as its state changes, so
-rows don't move under the cursor. A session's row is named
-by the title Claude Code gave it, or by its session name until it has one,
+rows don't move under the cursor. A session's row is named by the name
+you gave it with `/rename` in the session or `claude --name`, else by the
+title Claude Code gave it, or by its session name until it has either,
 and shows its state and for how long: `!` blocked, `?` asking, a spinner while it works,
 and `○` when idle. A session needs you when it is blocked, or when it is
 idle and its last reply ends with a question. The project's terminals come

@@ -118,7 +118,7 @@ func (t *Transcripts) Facts(path string) (Facts, bool) {
 	}
 	f := s.fold
 	return Facts{
-		Title: f.title, LastPrompt: f.lastPrompt,
+		Title: f.title(), LastPrompt: f.lastPrompt,
 		LastReply: f.reply, ReplyAt: f.replyAt,
 		Modified: mod, Limit: f.limit,
 	}, true
@@ -208,18 +208,29 @@ func (f *tfile) feed(b []byte) {
 // folded is what a transcript's lines add up to so far. It sees one line
 // at a time and is the whole of the transcript rules, with no IO.
 type folded struct {
-	title      string
-	lastPrompt string
-	reply      string
-	replyAt    time.Time
-	limit      Limit
+	aiTitle     string // the title Claude Code generated
+	customTitle string // the name /rename or --name gave, empty for none
+	lastPrompt  string
+	reply       string
+	replyAt     time.Time
+	limit       Limit
+}
+
+// title is what the session is called: the name its owner gave it, which
+// Claude Code never replaces, or else the title Claude Code generated.
+func (f folded) title() string {
+	if f.customTitle != "" {
+		return f.customTitle
+	}
+	return f.aiTitle
 }
 
 var (
-	typeAiTitle    = []byte(`"type":"ai-title"`)
-	typeLastPrompt = []byte(`"type":"last-prompt"`)
-	typeUser       = []byte(`"type":"user"`)
-	typeAssistant  = []byte(`"type":"assistant"`)
+	typeAiTitle     = []byte(`"type":"ai-title"`)
+	typeCustomTitle = []byte(`"type":"custom-title"`)
+	typeLastPrompt  = []byte(`"type":"last-prompt"`)
+	typeUser        = []byte(`"type":"user"`)
+	typeAssistant   = []byte(`"type":"assistant"`)
 )
 
 // tline is a transcript line reduced to what the fold uses.
@@ -229,6 +240,7 @@ type tline struct {
 	IsMeta      bool   `json:"isMeta"`
 	Timestamp   string `json:"timestamp"`
 	AiTitle     string `json:"aiTitle"`
+	CustomTitle string `json:"customTitle"`
 	LastPrompt  string `json:"lastPrompt"`
 	Message     struct {
 		Content json.RawMessage `json:"content"`
@@ -258,7 +270,7 @@ type tblock struct {
 func (f *folded) line(b []byte) {
 	switch {
 	case bytes.Contains(b, typeUser), bytes.Contains(b, typeAssistant):
-	case bytes.Contains(b, typeAiTitle), bytes.Contains(b, typeLastPrompt):
+	case bytes.Contains(b, typeAiTitle), bytes.Contains(b, typeCustomTitle), bytes.Contains(b, typeLastPrompt):
 	default:
 		return
 	}
@@ -268,7 +280,10 @@ func (f *folded) line(b []byte) {
 	}
 	switch e.Type {
 	case "ai-title":
-		f.title = e.AiTitle
+		f.aiTitle = e.AiTitle
+		return
+	case "custom-title":
+		f.customTitle = strings.TrimSpace(e.CustomTitle)
 		return
 	case "last-prompt":
 		f.lastPrompt = clip(e.LastPrompt, 300)

@@ -410,8 +410,8 @@ func genTranscript() *rapid.Generator[genTr] {
 			case 5:
 				line = trLine(map[string]any{"type": "assistant", "timestamp": at, "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": text().Draw(t, "reply")}}}})
 			case 6:
-				line = trLine(map[string]any{"type": rapid.SampledFrom([]string{"ai-title", "last-prompt"}).Draw(t, "meta"),
-					"aiTitle": text().Draw(t, "title"), "lastPrompt": text().Draw(t, "last")})
+				line = trLine(map[string]any{"type": rapid.SampledFrom([]string{"ai-title", "custom-title", "last-prompt"}).Draw(t, "meta"),
+					"aiTitle": text().Draw(t, "title"), "customTitle": text().Draw(t, "custom"), "lastPrompt": text().Draw(t, "last")})
 			case 7: // a kind of line the fold ignores
 				line = trLine(map[string]any{"type": "progress", "timestamp": at, "data": text().Draw(t, "data")})
 			default:
@@ -426,7 +426,7 @@ func genTranscript() *rapid.Generator[genTr] {
 // factsOf is what a file's lines have added up to, without the file.
 func factsOf(f *tfile) Facts {
 	g := f.fold
-	return Facts{Title: g.title, LastPrompt: g.lastPrompt, LastReply: g.reply, ReplyAt: g.replyAt}
+	return Facts{Title: g.title(), LastPrompt: g.lastPrompt, LastReply: g.reply, ReplyAt: g.replyAt}
 }
 
 // sameFacts compares facts, taking times by their instant and not by their
@@ -734,6 +734,33 @@ func TestLastingResolvesToExeProp(t *testing.T) {
 			if r, _ := resolve(got); r != exe {
 				t.Fatalf("lasting(%s) = %s, which resolves to %s", exe, got, r)
 			}
+		}
+	})
+}
+
+// A session is called by the last name its owner gave it whatever Claude
+// Code generates around it, by Claude Code's last title until it has a
+// name, and a blank name counts as none.
+func TestPropTitleIsTheLastNameElseTheLastAiTitle(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		f := &tfile{}
+		var ai, custom string
+		for _, custom1 := range rapid.SliceOf(rapid.Bool()).Draw(t, "kinds") {
+			s := rapid.SampledFrom([]string{"", " ", "Fix login", "auth: token refresh"}).Draw(t, "title")
+			if custom1 {
+				f.feed([]byte(trLine(map[string]any{"type": "custom-title", "customTitle": s, "sessionId": "x"})))
+				custom = strings.TrimSpace(s)
+			} else {
+				f.feed([]byte(trLine(map[string]any{"type": "ai-title", "aiTitle": s, "sessionId": "x"})))
+				ai = s
+			}
+		}
+		want := ai
+		if custom != "" {
+			want = custom
+		}
+		if got := f.fold.title(); got != want {
+			t.Fatalf("title %q, want %q", got, want)
 		}
 	})
 }

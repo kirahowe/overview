@@ -222,8 +222,9 @@ func (r Row) Asking() bool {
 	return strings.HasSuffix(reply, "?")
 }
 
-// Label is what the list calls the session: the title Claude Code gave
-// it, or its name until it has one.
+// Label is what the list calls the session: its title (the name its
+// owner gave it, else the one Claude Code generated), or its session name
+// until it has one.
 func (r Row) Label() string {
 	if r.Title != "" {
 		return r.Title
