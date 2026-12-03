@@ -38,7 +38,7 @@ type Values struct {
 }
 
 // Config is the settings a process runs with. Home stays "" when nothing
-// names one, since overview never guesses it.
+// names one, and the fleet package settles what that means.
 type Config struct {
 	Dir  string // overview's own directory: the config file, themes, tmux.conf
 	User string // the user's home directory

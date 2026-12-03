@@ -3,7 +3,6 @@
 package fleet
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,13 +30,12 @@ type Home struct {
 
 // ResolveHome finds the config directory that spec names, as --home or the
 // config file's home line gives it. A bare name such as "work" means
-// ~/.claude-work, and ~ is user, the user's home directory. There is no
-// default: someone with several config directories would see an empty
-// fleet from a guess, with nothing saying why.
+// ~/.claude-work, and ~ is user, the user's home directory. Nothing named
+// means Claude Code's own default, ~/.claude.
 func ResolveHome(spec, user string) (string, error) {
 	dir := spec
 	if dir == "" {
-		return "", errors.New("no config directory: pass --home <name|path> (--home ~/.claude for the default), or put a home = <name|path> line in overview's config file")
+		dir = "~/.claude"
 	}
 	switch {
 	case dir == "~" || strings.HasPrefix(dir, "~/"):
@@ -50,9 +48,26 @@ func ResolveHome(spec, user string) (string, error) {
 		return "", err
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		if spec == "" {
+			return "", fmt.Errorf("config directory %s does not exist: pass --home <name|path>, or put a home = <name|path> line in overview's config file", dir)
+		}
 		return "", fmt.Errorf("config directory %s does not exist", dir)
 	}
 	return dir, nil
+}
+
+// OtherHomes lists the named config directories, ~/.claude-<name>, under
+// user, the user's home directory. Someone who has them and left the home
+// unset may be looking at the wrong fleet.
+func OtherHomes(user string) []string {
+	matches, _ := filepath.Glob(filepath.Join(user, ".claude-*"))
+	var dirs []string
+	for _, m := range matches {
+		if info, err := os.Stat(m); err == nil && info.IsDir() {
+			dirs = append(dirs, m)
+		}
+	}
+	return dirs
 }
 
 // Name is the short name shown in the header: "work" for ~/.claude-work.

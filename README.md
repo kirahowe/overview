@@ -25,8 +25,9 @@ status 2.
 
 `--home` takes a path or a short name: `work` means `~/.claude-work`. Without
 the flag, the `home =` line of overview's config file decides. With neither,
-overview stops rather than guess, so pass `--home ~/.claude` for Claude
-Code's default directory. One process looks at one config directory, and
+overview watches Claude Code's default directory, `~/.claude`. If you also
+have `~/.claude-<name>` directories, it says on stderr which one it picked,
+since the sessions you want may be in another. One process looks at one config directory, and
 all of its state lives in `<home>/overview/`, so personal and work
 sessions never appear together.
 
@@ -83,8 +84,9 @@ launcher. The hook finds the config directory from the transcript path that
 Claude Code hands it. overview's own digest runs start with every hook
 turned off, so they never show up as sessions.
 
-Start the view with `overview --home ~/.claude`, or the path or short name
-of the config directory you gave the hook. Everything but the digest works
+Start the view with `overview`, which watches `~/.claude`, or pass
+`--home` with the path or short name of the config directory you gave the
+hook. Everything but the digest works
 from here. The digest needs the orchestrator below.
 
 ### The digest orchestrator
@@ -710,8 +712,8 @@ most Linux machines.
 
 That attaches to the same view, with every session still running. Each
 home's view is a tmux session of its own on the one server, so another
-home, from another terminal, attaches to its own view beside it. Leave
-out `--home` only when the config file has a `home =` line.
+home, from another terminal, attaches to its own view beside it. Without
+`--home` or a `home =` line, the view is `~/.claude`'s.
 Closing the terminal, or the laptop, only detaches it. The login shell
 gives overview the PATH it has on that machine, so it finds the same
 `tmux` and `claude` and keeps the view as it is. The window takes the

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
@@ -54,7 +55,8 @@ const usage = `overview: watch the Claude Code sessions of one config directory
 
 Flags:
   --home <name|path>   Claude Code config directory; "work" means
-                       ~/.claude-work. Defaults to the config file's home line.
+                       ~/.claude-work. Defaults to the config file's home
+                       line, then ~/.claude.
   --every <duration>   how often the orchestrator writes a digest (default 1h)
   --model <model>      model for the orchestrator or a one-off digest
                        (default sonnet)
@@ -266,6 +268,10 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 	if err != nil {
 		return fleet.Home{}, err
 	}
+	if others := fleet.OtherHomes(cfg.User); cfg.Home == "" && len(others) > 0 {
+		fmt.Fprintf(os.Stderr, "overview: watching %s, since no home was given. To watch %s instead, pass --home or set home in the config file.\n",
+			fleet.ShortDir(dir, cfg.User), strings.Join(shortDirs(others, cfg.User), " or "))
+	}
 	if orchDir != "" && !filepath.IsAbs(orchDir) {
 		orchDir = filepath.Join(cwd, orchDir)
 	}
@@ -281,6 +287,14 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 		h.ConfigDir = cfg.Dir
 	}
 	return h, nil
+}
+
+func shortDirs(dirs []string, user string) []string {
+	short := make([]string, len(dirs))
+	for i, d := range dirs {
+		short[i] = fleet.ShortDir(d, user)
+	}
+	return short
 }
 
 // themes lists the themes, marking the one in use, or prints the named one

@@ -77,10 +77,22 @@ func TestHookWritesOnlyUnderItsOwnHome(t *testing.T) {
 func TestResolveHome(t *testing.T) {
 	user := t.TempDir()
 	if _, err := ResolveHome("", user); err == nil {
-		t.Fatal("expected an error with no home given")
+		t.Fatal("expected an error with no home given and no ~/.claude")
+	}
+	def := filepath.Join(user, ".claude")
+	os.Mkdir(def, 0o755)
+	if got, err := ResolveHome("", user); err != nil || got != def {
+		t.Fatalf("ResolveHome(\"\") = %q, %v, want %q", got, err, def)
+	}
+	if got := OtherHomes(user); len(got) != 0 {
+		t.Fatalf("OtherHomes = %q with only ~/.claude", got)
 	}
 	dir := filepath.Join(user, ".claude-kira")
 	os.Mkdir(dir, 0o755)
+	os.WriteFile(filepath.Join(user, ".claude-notes"), nil, 0o644)
+	if got := OtherHomes(user); len(got) != 1 || got[0] != dir {
+		t.Fatalf("OtherHomes = %q, want [%q]", got, dir)
+	}
 	for _, in := range []string{"kira", "~/.claude-kira", dir} {
 		if got, err := ResolveHome(in, user); err != nil || got != dir {
 			t.Fatalf("ResolveHome(%q) = %q, %v", in, got, err)
