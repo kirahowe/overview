@@ -30,6 +30,107 @@ Code's default directory. One process looks at one config directory, and
 all of its state lives in `<home>/overview/`, so personal and work
 sessions never appear together.
 
+## Install
+
+overview runs on macOS and Linux, and needs tmux 3.8 or later and Claude
+Code. With an older tmux, such as the 3.4 or 3.5 a Linux distribution may
+ship, a pane that exits beside the list stays open. With Homebrew, which
+installs a current tmux too:
+
+```
+brew install kirahowe/tap/overview
+```
+
+overview runs the first `tmux` on your PATH, so on Linux put Homebrew's
+directory before `/usr/bin`, as `brew shellenv` does.
+
+Or from a checkout, with Go 1.27 or later:
+
+```
+go build -o bin/overview . && ln -sf "$PWD/bin/overview" ~/.local/bin/overview
+```
+
+`overview version` prints the version you have.
+
+Then add the hook to the config directory's `settings.json`, beside any
+hooks already there. It is what lets the view show an interactive session
+as blocked on a permission prompt. Titles and prompts come from the
+transcripts, and a background session's blocked state from Claude Code,
+so those work without it. Until a session has loaded it, the list's title
+says "hook not installed".
+
+```json
+{
+  "hooks": {
+    "SessionStart":     [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}],
+    "PostToolUse":      [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}],
+    "Notification":     [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}],
+    "Stop":             [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}],
+    "SessionEnd":       [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/overview hook"}]}]
+  }
+}
+```
+
+That is the path of a Homebrew install on a Mac. On Linux it is
+`/home/linuxbrew/.linuxbrew/bin/overview`, the path `brew --prefix` prints
+followed by `/bin/overview`. For a build from a checkout, use
+`\"$HOME\"/.local/bin/overview hook` as the command. A full path
+works whatever PATH a session's hooks run with.
+
+Sessions that do not read `settings.json` have to be given the hook by their
+launcher. The hook finds the config directory from the transcript path that
+Claude Code hands it. overview's own digest runs start with every hook
+turned off, so they never show up as sessions.
+
+Start the view with `overview --home ~/.claude`, or the path or short name
+of the config directory you gave the hook. Everything but the digest works
+from here. The digest needs the orchestrator below.
+
+### The digest orchestrator
+
+Digests come from a background session, the orchestrator. `overview
+orchestrator start` starts it, and `stop` stands it down. Its schedule lives
+in the session itself and is lost when the process restarts, so a timer
+runs `overview orchestrator ensure` every 15 minutes to restart it when it
+goes silent. On macOS that is a launchd agent, and on Linux a systemd
+user timer:
+
+```
+scripts/launchd install work    # or remove, or print to see the agent first
+scripts/systemd install work    # the same on Linux
+```
+
+Homebrew installs both scripts in `$(brew --prefix overview)/share/overview`.
+Each runs the `overview` and `claude` that are on your PATH when you
+install it, by their full paths, so it needs no PATH of its own. The
+launchd agent logs to `~/Library/Logs/overview/`, and the systemd timer
+to the journal, read with `journalctl --user -u
+overview-orchestrator-work`. A user's systemd stops when they log out
+unless lingering is on for them, which `install` says how to turn on.
+
+`overview orchestrator status` says how it is doing: not running, silent,
+or running but not publishing. Silent means it has not looked at the
+sessions for longer than its interval. Not publishing means it looks on
+time and no tick has finished for more than two intervals: each found
+something to report and no digest came of it. The footer shows either in
+red. `ensure` restarts a silent orchestrator that is idle. One that is not
+publishing it leaves alone and logs, since a restart does not make a
+digest land and each one costs a first tick.
+
+Claude Code goes on listing a background session whose process has gone,
+as after a restart of the machine. overview does not count that as the
+orchestrator: the footer says it is off, and `ensure` resumes its
+conversation.
+
+The orchestrator writes its draft to `digest.md` in the directory it runs
+in, and publishes from there. Claude Code moves a background session that
+starts inside a git repository, as a directory given with
+`--orchestrator-dir` may be, into a worktree of its own before its first
+edit, where the orchestrator may not write and publish does not look. So
+overview starts it with that isolation off, by setting
+`worktree.bgIsolation` to `none` for this session alone.
+
 ## How it works
 
 Three sources feed the view. None of them needs a model.
@@ -594,91 +695,6 @@ changed lines), `added-bg` and `removed-bg` (their backgrounds),
 `syntax`, the name of the chroma style that colours code, such as
 `onedark` or `github`. An unknown key, a bad colour or an unknown style
 is an error, so a typo does not silently fall back to the default.
-
-## Install
-
-overview runs on macOS and Linux, and needs tmux 3.8 or later and Claude
-Code. With an older tmux, such as the 3.4 or 3.5 a Linux distribution may
-ship, a pane that exits beside the list stays open. With Homebrew, which
-installs a current tmux too:
-
-```
-brew install kirahowe/tap/overview
-```
-
-overview runs the first `tmux` on your PATH, so on Linux put Homebrew's
-directory before `/usr/bin`, as `brew shellenv` does.
-
-Or from a checkout, with Go 1.27 or later:
-
-```
-go build -o bin/overview . && ln -sf "$PWD/bin/overview" ~/.local/bin/overview
-```
-
-Then add the hook to the config directory's `settings.json`, beside any hooks
-already there, for each of `SessionStart`, `UserPromptSubmit`, `PostToolUse`,
-`Notification`, `Stop` and `SessionEnd`. It is what lets the view show an
-interactive session as blocked on a permission prompt. Titles and
-prompts come from the transcripts, and a background session's
-blocked state from Claude Code, so those work without it. Until a session
-has loaded it, the list's title says "hook not installed":
-
-```json
-{"hooks": [{"type": "command", "command": "\"$HOME\"/.local/bin/overview hook"}]}
-```
-
-That is the path of a build from a checkout. For a Homebrew install, use
-the path `brew --prefix` prints followed by `/bin/overview`, such as
-`/opt/homebrew/bin/overview` on a Mac or
-`/home/linuxbrew/.linuxbrew/bin/overview` on Linux. A full path works
-whatever PATH a session's hooks run with.
-
-Sessions that do not read `settings.json` have to be given the hook by their
-launcher. The hook finds the config directory from the transcript path that
-Claude Code hands it. overview's own digest runs start with every hook
-turned off, so they never show up as sessions.
-
-Digests come from a background session, the orchestrator. `overview
-orchestrator start` starts it, and `stop` stands it down. Its schedule lives
-in the session itself and is lost when the process restarts, so a timer
-runs `overview orchestrator ensure` every 15 minutes to restart it when it
-goes silent. On macOS that is a launchd agent, and on Linux a systemd
-user timer:
-
-```
-scripts/launchd install work    # or remove, or print to see the agent first
-scripts/systemd install work    # the same on Linux
-```
-
-Homebrew installs both scripts in `$(brew --prefix overview)/share/overview`.
-Each runs the `overview` and `claude` that are on your PATH when you
-install it, by their full paths, so it needs no PATH of its own. The
-launchd agent logs to `~/Library/Logs/overview/`, and the systemd timer
-to the journal, read with `journalctl --user -u
-overview-orchestrator-work`. A user's systemd stops when they log out
-unless lingering is on for them, which `install` says how to turn on.
-
-`overview orchestrator status` says how it is doing: not running, silent,
-or running but not publishing. Silent means it has not looked at the
-sessions for longer than its interval. Not publishing means it looks on
-time and no tick has finished for more than two intervals: each found
-something to report and no digest came of it. The footer shows either in
-red. `ensure` restarts a silent orchestrator that is idle. One that is not
-publishing it leaves alone and logs, since a restart does not make a
-digest land and each one costs a first tick.
-
-Claude Code goes on listing a background session whose process has gone,
-as after a restart of the machine. overview does not count that as the
-orchestrator: the footer says it is off, and `ensure` resumes its
-conversation.
-
-The orchestrator writes its draft to `digest.md` in the directory it runs
-in, and publishes from there. Claude Code moves a background session that
-starts inside a git repository, as a directory given with
-`--orchestrator-dir` may be, into a worktree of its own before its first
-edit, where the orchestrator may not write and publish does not look. So
-overview starts it with that isolation off, by setting
-`worktree.bgIsolation` to `none` for this session alone.
 
 ## From another machine
 
