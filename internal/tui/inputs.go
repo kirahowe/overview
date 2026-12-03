@@ -2,6 +2,8 @@ package tui
 
 import (
 	"maps"
+	"slices"
+	"strings"
 	"sync"
 
 	"overview/internal/issues"
@@ -90,6 +92,7 @@ type memoWorld struct {
 type memoList struct {
 	gen    int
 	filter string
+	folds  string
 	secs   []section
 }
 
@@ -134,19 +137,20 @@ func (m model) world() *world.World {
 func (m model) sections() []section {
 	w := m.world()
 	if m.memo == nil {
-		return present(w, m.filter)
+		return presentFolded(w, m.filter, m.folds)
 	}
+	folds := foldsKey(m.folds)
 	m.memo.mu.Lock()
 	for _, c := range m.memo.lists {
-		if c.gen == m.gen && c.filter == m.filter {
+		if c.gen == m.gen && c.filter == m.filter && c.folds == folds {
 			m.memo.mu.Unlock()
 			return c.secs
 		}
 	}
 	m.memo.mu.Unlock()
-	secs := present(w, m.filter)
+	secs := presentFolded(w, m.filter, m.folds)
 	m.memo.mu.Lock()
-	m.memo.lists = keepLast(append(m.memo.lists, memoList{m.gen, m.filter, secs}))
+	m.memo.lists = keepLast(append(m.memo.lists, memoList{m.gen, m.filter, folds, secs}))
 	m.memo.mu.Unlock()
 	return secs
 }
@@ -156,4 +160,9 @@ func keepLast[T any](xs []T) []T {
 		return xs[len(xs)-memoKeep:]
 	}
 	return xs
+}
+
+// foldsKey names a set of folded groups, for the memo.
+func foldsKey(folds map[string]bool) string {
+	return strings.Join(slices.Sorted(maps.Keys(folds)), "\n")
 }

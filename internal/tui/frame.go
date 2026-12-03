@@ -104,7 +104,7 @@ func (m model) entryTitle(e entry, ok bool) []titleSeg {
 	switch {
 	case !ok:
 		return []titleSeg{{text: "details"}}
-	case e.kind == projectEntry:
+	case e.kind == projectEntry, e.kind == groupEntry:
 		return []titleSeg{{text: e.proj.Name}}
 	case e.kind == terminalEntry:
 		return []titleSeg{{text: "$ " + e.term.Title}}

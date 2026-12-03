@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,8 @@ func genRows(t *rapid.T) []fleet.Row {
 			Hooked:    rapid.IntRange(0, 3).Draw(t, "hooked") == 0,
 		}
 		r.SessionID = fmt.Sprintf("s%02d", i)
+		r.Title = rapid.SampledFrom([]string{"", "Fix login", "auth: token", "auth: login", "Auth: x", "ui: a: b", "ui: ", "build: cache"}).Draw(t, "title")
+		r.Named = r.Title != "" && rapid.Bool().Draw(t, "named")
 		r.Name = rapid.SampledFrom([]string{"red", "blue", fleet.OrchestratorName, ""}).Draw(t, "name")
 		r.Cwd = rapid.SampledFrom(dirs).Draw(t, "cwd")
 		r.PID = rapid.IntRange(0, 6).Draw(t, "pid")
@@ -727,6 +730,117 @@ func TestPropIssueOrders(t *testing.T) {
 			if StartLess(a, b) != IssueLess(a, b) {
 				t.Fatalf("StartLess and IssueLess disagree on %+v %+v", a, b)
 			}
+		}
+	})
+}
+
+// A name splits at its first ": " into two trimmed, non-empty parts when
+// it is the group, a ": " and the rest; nothing else is grouped.
+func TestPropSplitNameRoundTrips(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		word := rapid.StringMatching(`[A-Za-z0-9][A-Za-z0-9 _:-]{0,10}[A-Za-z0-9]|[A-Za-z0-9]`)
+		g := word.Filter(func(s string) bool { return !strings.Contains(s, ": ") }).Draw(t, "group")
+		r := word.Draw(t, "rest")
+		got, rest, ok := SplitName(g + ": " + r)
+		if !ok || got != g || rest != r {
+			t.Fatalf("SplitName(%q) = %q, %q, %v", g+": "+r, got, rest, ok)
+		}
+	})
+}
+
+func TestPropSplitNameNeverGroupsWithoutBothParts(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		name := rapid.String().Draw(t, "name")
+		g, r, ok := SplitName(name)
+		if !ok {
+			return
+		}
+		if g == "" || r == "" || g != strings.TrimSpace(g) || r != strings.TrimSpace(r) || strings.Contains(g, ": ") {
+			t.Fatalf("SplitName(%q) = %q, %q", name, g, r)
+		}
+		if i := strings.Index(name, ": "); strings.TrimSpace(name[:i]) != g || strings.TrimSpace(name[i+2:]) != r {
+			t.Fatalf("SplitName(%q) = %q, %q is not the first split", name, g, r)
+		}
+	})
+}
+
+// Only a name its owner gave groups a session, and groups and the
+// ungrouped hold each of a project's sessions once.
+func TestPropGroupsPartitionTheSessions(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		w := Derive(genInputs(t))
+		for _, p := range w.byName {
+			n := len(p.Ungrouped)
+			for _, g := range p.Groups {
+				n += len(g.Sessions)
+				if len(g.Sessions) == 0 {
+					t.Fatalf("empty group %q", g.Name)
+				}
+				for _, s := range g.Sessions {
+					if name, _, ok := SplitName(s.Title); !s.Named || !ok || name != g.Name {
+						t.Fatalf("session %q (named %v) is in group %q", s.Title, s.Named, g.Name)
+					}
+				}
+			}
+			for _, s := range p.Ungrouped {
+				if s.Grouped != nil || s.Group() != "" || s.Short() != s.Label() {
+					t.Fatalf("session %q is ungrouped but reads group %q", s.Title, s.Group())
+				}
+			}
+			for _, s := range w.Away {
+				if s.Grouped != nil {
+					t.Fatalf("away session %q is in group %q", s.Title, s.Grouped.Name)
+				}
+			}
+			if n != len(p.Sessions) {
+				t.Fatalf("%s: %d sessions, %d grouped or not", p.Name, len(p.Sessions), n)
+			}
+		}
+	})
+}
+
+// A group's place, and its sessions' places in it, are the names' and the
+// start times', so nothing a session does moves them.
+func TestPropGroupOrderIgnoresWhatSessionsDo(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		in := genInputs(t)
+		before := Derive(in)
+		in.Rows = slices.Clone(in.Rows)
+		for i := range in.Rows {
+			in.Rows[i].State = rapid.SampledFrom(states).Draw(t, "state")
+			in.Rows[i].Since = t0.Add(time.Duration(rapid.IntRange(0, 9).Draw(t, "since")) * time.Hour)
+			in.Rows[i].LastReply = rapid.SampledFrom([]string{"", "done.", "Which one?"}).Draw(t, "reply")
+		}
+		after := Derive(in)
+		layout := func(w World) map[string][]string {
+			out := map[string][]string{}
+			for _, p := range w.byName {
+				for _, g := range p.Groups {
+					for _, s := range g.Sessions {
+						out[p.Name+"|"+g.Name] = append(out[p.Name+"|"+g.Name], s.SessionID)
+					}
+				}
+				var names []string
+				for _, g := range p.Groups {
+					names = append(names, g.Name)
+				}
+				if !slices.IsSortedFunc(names, func(a, b string) int {
+					switch {
+					case NameLess(a, b):
+						return -1
+					case NameLess(b, a):
+						return 1
+					}
+					return 0
+				}) {
+					t.Fatalf("%s: groups %v are not in NameLess order", p.Name, names)
+				}
+				out[p.Name] = names
+			}
+			return out
+		}
+		if b, a := layout(before), layout(after); !reflect.DeepEqual(b, a) {
+			t.Fatalf("groups moved with what sessions do:\n%v\n%v", b, a)
 		}
 	})
 }

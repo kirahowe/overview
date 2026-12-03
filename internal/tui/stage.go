@@ -851,7 +851,7 @@ func (m model) adopt() model {
 	for _, r := range m.world().Agents {
 		if r.TTY != "" && r.TTY == m.opened.TTY {
 			m.sel = r.SessionID
-			m = m.setOpened(tmux.Pane{})
+			m = m.reveal(entry{kind: sessionEntry, sess: r}).setOpened(tmux.Pane{})
 			if m.filter != "" && !m.shown(r.SessionID) {
 				m.filter, m.filtering = "", false
 			}
@@ -934,7 +934,7 @@ func (m model) holderText(w, h int) string {
 		lines = []string{dim.Render("reading sessions…")}
 	case !ok:
 		lines = wrap(dim.Render("Nothing is listed. c starts Claude where overview was started, t a terminal, and a adds a project."), cw)
-	case e.kind == projectEntry && !e.proj.Empty():
+	case e.kind == projectEntry && !e.proj.Empty(), e.kind == groupEntry:
 		// No session to show: the cockpit's cards, where o goes.
 		cards, _, _ := layoutCards(m.cockpitRows(m.target()), w, h, "")
 		return "\x1b[H\x1b[2J\x1b[?25l" + strings.Join(cards, "\r\n")

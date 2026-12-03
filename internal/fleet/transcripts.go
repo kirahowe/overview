@@ -13,7 +13,10 @@ import (
 
 // Facts is what a session's transcripts say about it.
 type Facts struct {
-	Title      string
+	Title string
+	// Named says Title is a name its owner gave the session, with /rename
+	// or --name, and not one Claude Code generated.
+	Named      bool
 	LastPrompt string
 	// LastReply is the last thing the session said, empty while it works
 	// on a prompt it has not answered yet.
@@ -118,7 +121,7 @@ func (t *Transcripts) Facts(path string) (Facts, bool) {
 	}
 	f := s.fold
 	return Facts{
-		Title: f.title(), LastPrompt: f.lastPrompt,
+		Title: f.title(), Named: f.customTitle != "", LastPrompt: f.lastPrompt,
 		LastReply: f.reply, ReplyAt: f.replyAt,
 		Modified: mod, Limit: f.limit,
 	}, true

@@ -105,8 +105,14 @@ type Project struct {
 	Pins            []string       // the pinned directories it holds, as Inputs.Pinned gives them, sorted
 	Open            []issues.Issue // the open issues of its tracked roots, by number then root
 	Sessions        []*Session     // its sessions in a terminal, newest started first
-	Members         []*Session     // every session whose cwd is in it, away or not, newest started first
-	Terminals       []*Terminal    // its terminals, by window
+	// Ungrouped and Groups split Sessions: those whose owners named them
+	// into no group, newest started first, and the groups, by name as
+	// NameLess orders names. A group's place never depends on what its
+	// sessions are doing.
+	Ungrouped []*Session
+	Groups    []*Group
+	Members   []*Session  // every session whose cwd is in it, away or not, newest started first
+	Terminals []*Terminal // its terminals, by window
 	// InReview counts its open issues in review, which wait on you. The
 	// tracker's status says so by itself: no session has to be joined to
 	// an issue for it.
@@ -131,7 +137,10 @@ type Session struct {
 	// tmux session on the view's server, such as another home's view.
 	Elsewhere bool
 	Review    review.Summary // its review's notes, zero for none
-	Written   time.Time      // when its transcript was last written, zero if unknown
+	// Grouped is the group it is listed in under its project, nil for
+	// none, and always nil for a session another app runs.
+	Grouped *Group
+	Written time.Time // when its transcript was last written, zero if unknown
 }
 
 // Terminal is a window of the view's session that runs no Claude session:

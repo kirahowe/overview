@@ -571,6 +571,10 @@ func noteParts(sec section) []notePart {
 		switch e.kind {
 		case sessionEntry:
 			sessions++
+		case groupEntry:
+			if e.folded {
+				sessions += e.shown
+			}
 		case terminalEntry:
 			terms++
 		}
@@ -877,6 +881,8 @@ func (m model) entryLine(e entry, how rowMark) string {
 		return m.line(left, []seg{{m.short(e.term.Path), dim}}, true, how)
 	case projectEntry:
 		return m.ruleLine(e.proj.Name, heading, how == cursorRow)
+	case groupEntry:
+		return m.groupLine(e, how)
 	}
 	r := e.sess
 	mark, markStyle, word, age, wordStyle := m.stateMark(r.Row)
@@ -889,6 +895,9 @@ func (m model) entryLine(e entry, how rowMark) string {
 		name = dim
 	}
 	left := []seg{{mark + " ", markStyle}, {r.Label(), name}}
+	if e.group != nil && e.alias == "" {
+		left = []seg{{groupIndent, dim}, {mark + " ", markStyle}, {r.Short(), name}}
+	}
 	var right []seg
 	switch {
 	case e.alias == agentsPrefix:
@@ -927,6 +936,37 @@ func (m model) entryLine(e entry, how rowMark) string {
 			nil)
 	}
 	return m.line(left, right, false, how)
+}
+
+// groupIndent sets a group's sessions in under its heading.
+const groupIndent = "  "
+
+// groupLine is a group's heading: an arrow that says whether its sessions
+// are listed, its name and, as a project's rule does, its counts. A
+// folded group also says how many of its sessions need you, since they
+// are out of sight.
+func (m model) groupLine(e entry, how rowMark) string {
+	arrow := "▾ "
+	if e.folded {
+		arrow = "▸ "
+	}
+	style := dim.Bold(true)
+	left := []seg{{arrow, style}, {e.group.Name, style}}
+	count := notePart{e.shown, len(e.group.Sessions), "session", ""}
+	needs := 0
+	for _, s := range e.group.Sessions {
+		if s.NeedsYou() {
+			needs++
+		}
+	}
+	if !e.folded || needs == 0 {
+		return m.line(left, m.fitRight(left, []seg{{count.String(), dim}}, []seg{{count.compact(), dim}}, nil), false, how)
+	}
+	waiting := notePart{needs, needs, "", "waiting"}
+	return m.line(left, m.fitRight(left,
+		[]seg{{waiting.String(), amber}, {" · " + count.String(), dim}},
+		[]seg{{waiting.String(), amber}},
+		nil), false, how)
 }
 
 // nameMin is the fewest cells of a row's name that the list keeps before it cuts the name further for what goes on
@@ -1324,6 +1364,8 @@ func (m model) entryHints(e entry, ok bool) []hint {
 	switch e.kind {
 	case terminalEntry:
 		return slices.Concat(enter, s, []hint{c, t, {"x", "close"}, help})
+	case groupEntry:
+		return slices.Concat(enter, s, []hint{c, t, help})
 	case projectEntry:
 		var x []hint
 		if e.pin() != "" {
@@ -1335,6 +1377,9 @@ func (m model) entryHints(e entry, ok bool) []hint {
 	if e.sess.Background() {
 		hs = append(hs, hint{"x", "stop"})
 	}
+	if e.group != nil && e.alias == "" {
+		hs = append(hs, hint{"z", "fold"})
+	}
 	return append(hs, help)
 }
 
@@ -1342,6 +1387,9 @@ func (m model) entryHints(e entry, ok bool) []hint {
 // does there, and none when it only says something.
 func (m model) enterHint(e entry) []hint {
 	if _, k := m.enterOn(e); k.label() != "" {
+		if k == enterFold && e.folded {
+			return []hint{{"enter", "unfold"}}
+		}
 		return []hint{{"enter", k.label()}}
 	}
 	return nil
@@ -1591,6 +1639,7 @@ func helpSections() (left, right []helpSection) {
 			e("j k", "move"),
 			e("n N", "next / previous waiting"),
 			e("g G", "first / last"),
+			e("z", "fold / unfold group"),
 			e("/", "search, esc clears"),
 			e("1 2", "sessions / digests"),
 		}},

@@ -109,8 +109,11 @@ func across(es []entry, i int, agents bool) (string, bool) {
 		return "", false
 	}
 	from := es[i]
-	first, any, other := "", "", ""
+	first, any, other, stand := "", "", "", ""
 	for _, e := range es {
+		if s, ok := from.session(); ok && !agents && e.kind == groupEntry && e.folded && slices.Contains(e.group.Sessions, s) {
+			stand = e.key()
+		}
 		if (e.alias == agentsPrefix) != agents {
 			continue
 		}
@@ -132,6 +135,8 @@ func across(es []entry, i int, agents bool) (string, bool) {
 	switch {
 	case other != "":
 		return other, true
+	case stand != "":
+		return stand, true
 	case first != "":
 		return first, true
 	}
@@ -143,7 +148,8 @@ func across(es []entry, i int, agents bool) (string, bool) {
 // does, by their keys: a session's entries other than the ith itself, in
 // its project and among the agents. The session's primary entry comes
 // first, so the first of them on a side is the one across puts the cursor
-// on. A terminal and a project's heading are listed once, and have none.
+// on. The heading of a folded group that holds the session is its
+// primary entry's stand-in. A terminal and a project's heading are listed once, and have none.
 func echoes(es []entry, i int) []string {
 	if i < 0 || i >= len(es) {
 		return nil
@@ -155,6 +161,8 @@ func echoes(es []entry, i int) []string {
 	var primary, rest []string
 	for j, e := range es {
 		switch {
+		case e.kind == groupEntry && e.folded && slices.Contains(e.group.Sessions, s):
+			primary = append(primary, e.key())
 		case j == i || e.kind != sessionEntry || e.sess.SessionID != s.SessionID:
 		case e.alias == "":
 			primary = append(primary, e.key())

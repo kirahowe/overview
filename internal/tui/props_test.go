@@ -2521,3 +2521,47 @@ func TestPropDigestPageFitsAndKeepsItsText(t *testing.T) {
 		}
 	})
 }
+
+// Folding hides sessions from the projects and from nowhere else: the
+// agents list is the same whatever is folded, every entry has its own
+// key, and a folded group lists only its heading.
+func TestPropFoldsOnlyHideTheirGroupsSessions(t *testing.T) {
+	titles := []string{"", "plain", "auth: a", "auth: b", "ui: c", "ui: d", "db: e"}
+	rapid.Check(t, func(t *rapid.T) {
+		var rows []fleet.Row
+		for i, n := 0, rapid.IntRange(0, 10).Draw(t, "n"); i < n; i++ {
+			r := genRow(t, string(rune('a'+i))+"-id")
+			r.Cwd = rapid.SampledFrom([]string{"/w/alpha", "/w/gamma"}).Draw(t, "cwd")
+			r.Title = rapid.SampledFrom(titles).Draw(t, "title")
+			r.Named = r.Title != "" && rapid.Bool().Draw(t, "named")
+			rows = append(rows, r)
+		}
+		w := listWorld(rows, nil, nil, nil)
+		open := present(w, "")
+		folds := map[string]bool{}
+		for _, p := range w.Projects {
+			for _, g := range p.Groups {
+				if rapid.Bool().Draw(t, "fold") {
+					folds[groupKey(p.Root, g.Name)] = true
+				}
+			}
+		}
+		folded := presentFolded(w, "", folds)
+		if !slices.Equal(keys(agentEntries(open)), keys(agentEntries(folded))) {
+			t.Fatalf("folds changed the agents")
+		}
+		seen := map[string]bool{}
+		for _, e := range flatten(folded) {
+			if seen[e.key()] {
+				t.Fatalf("two entries are %q", e.key())
+			}
+			seen[e.key()] = true
+			if s, ok := e.session(); ok && e.alias == "" && folds[sessionGroupKey(s)] {
+				t.Fatalf("%s is listed in a folded group", s.SessionID)
+			}
+		}
+		if q := genQuery(t); strings.TrimSpace(q) != "" && !slices.Equal(keys(flatten(present(w, q))), keys(flatten(presentFolded(w, q, folds)))) {
+			t.Fatalf("a search is affected by folds")
+		}
+	})
+}

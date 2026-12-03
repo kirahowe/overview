@@ -46,6 +46,7 @@ const (
 	cancelSearch // stop searching and clear it
 	clearFilter
 	open  // enter: type into the session beside the list
+	fold  // z: hide the sessions of the group the cursor is in, or list them again
 	click // a click on the entry keyed id at time at; a second one soon after opens it
 	stop  // stop a background session or close a terminal, after a yes; unpin an empty project
 	copyID
@@ -263,6 +264,8 @@ func (m model) keyActions(msg tea.KeyMsg) []action {
 		return do(search)
 	case "enter", "tab", "l", "right":
 		return do(open)
+	case "z":
+		return do(fold)
 	case "x":
 		return do(stop)
 	case "y":

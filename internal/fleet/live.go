@@ -107,10 +107,13 @@ func (h Home) liveIn(limit time.Duration) ([]Live, error) {
 // recorded and what its transcripts say.
 type Row struct {
 	Live
-	State      State
-	Since      time.Time
-	Reason     string
-	Title      string
+	State  State
+	Since  time.Time
+	Reason string
+	Title  string
+	// Named says Title is a name its owner gave the session, which is
+	// the only kind that can put it in a group.
+	Named      bool
 	LastPrompt string
 	// LastReply is the last thing the session said, empty while it works on
 	// a prompt it has not answered yet.
@@ -144,7 +147,7 @@ func (h Home) Rows(t *Transcripts) ([]Row, error) {
 		}
 		r.Transcript = path
 		if f, ok := t.Facts(path); ok {
-			r.Title, r.LastPrompt = f.Title, f.LastPrompt
+			r.Title, r.Named, r.LastPrompt = f.Title, f.Named, f.LastPrompt
 			r.LastReply, r.LastReplyAt = f.LastReply, f.ReplyAt
 			r.State, r.Since, r.Reason = limited(r.State, r.Since, r.Reason, f.Limit, now)
 			if r.Since.IsZero() {

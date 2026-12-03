@@ -426,7 +426,7 @@ func genTranscript() *rapid.Generator[genTr] {
 // factsOf is what a file's lines have added up to, without the file.
 func factsOf(f *tfile) Facts {
 	g := f.fold
-	return Facts{Title: g.title(), LastPrompt: g.lastPrompt, LastReply: g.reply, ReplyAt: g.replyAt}
+	return Facts{Title: g.title(), Named: g.customTitle != "", LastPrompt: g.lastPrompt, LastReply: g.reply, ReplyAt: g.replyAt}
 }
 
 // sameFacts compares facts, taking times by their instant and not by their
@@ -436,7 +436,7 @@ func sameFacts(a, b Facts) bool {
 	if !a.ReplyAt.Equal(b.ReplyAt) {
 		return false
 	}
-	return a.Title == b.Title && a.LastPrompt == b.LastPrompt && a.LastReply == b.LastReply
+	return a.Title == b.Title && a.Named == b.Named && a.LastPrompt == b.LastPrompt && a.LastReply == b.LastReply
 }
 
 // splits cuts b into pieces at drawn points, which fall mid-line as often

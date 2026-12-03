@@ -39,6 +39,7 @@ const (
 	sessionEntry  entryKind = iota
 	terminalEntry           // a window of plain shells, or a dev server
 	projectEntry            // a project's heading
+	groupEntry              // the heading of a group of a project's sessions
 )
 
 // agentsPrefix is the prefix of the key of a session's entry in the
@@ -58,6 +59,28 @@ type entry struct {
 	term  *world.Terminal // terminalEntry
 	proj  *world.Project  // projectEntry
 	alias string          // agentsPrefix for a session's entry in the agents list, else ""
+	// group, fold, shown and folded are for the entries of a group: its
+	// heading, and the sessions listed under it. fold is the group's key,
+	// which names its fold. On the heading, shown counts the sessions a
+	// search leaves in the group, and folded says they are not listed.
+	group  *world.Group
+	fold   string
+	shown  int
+	folded bool
+}
+
+// groupKey names a group of the project rooted at root, for the cursor
+// and for the folds. A NUL cannot be in a path, so no root and name run
+// into another's.
+func groupKey(root, name string) string { return "group:" + root + "\x00" + name }
+
+// sessionGroupKey is the key of the group a session is listed in, "" for
+// a session in none.
+func sessionGroupKey(s *world.Session) string {
+	if s.Grouped == nil {
+		return ""
+	}
+	return groupKey(s.Project.Root, s.Grouped.Name)
 }
 
 // key names an entry for the cursor and for clicks, across refreshes: a
@@ -69,6 +92,8 @@ func (e entry) key() string {
 		return e.term.Window
 	case projectEntry:
 		return "project:" + e.proj.Root
+	case groupEntry:
+		return e.fold
 	}
 	if e.sess == nil {
 		return "" // no entry at all, as selected gives with nothing listed
@@ -93,7 +118,7 @@ func (e entry) pin() string {
 func (e entry) projectName() string {
 	var p *world.Project
 	switch {
-	case e.kind == projectEntry:
+	case e.kind == projectEntry, e.kind == groupEntry:
 		p = e.proj
 	case e.kind == terminalEntry:
 		p = e.term.Project
@@ -125,8 +150,10 @@ func issueRef(id string, i issues.Issue) string {
 // so the list is the World's order. The renderer, the cursor, n/N and
 // the header all read it.
 //
-// Each of the World's projects is a section: its heading, then its
-// sessions and its terminals. The
+// Each of the World's projects is a section: its heading, then the
+// sessions in no group, then each group's heading and its sessions, and
+// last its terminals. A group in folds lists only its heading, unless a
+// search is applied, which shows every match. The
 // heading is shown with anything else the section shows, and a pinned
 // project with nothing in it has only its heading, which the query
 // matches on the project's name. Then come the sessions other apps run,
@@ -136,7 +163,10 @@ func issueRef(id string, i issues.Issue) string {
 // A session matches the query on its project's name, title, last prompt,
 // name and host app. A terminal matches on its project's name, title and
 // directory.
-func present(w *world.World, query string) []section {
+func present(w *world.World, query string) []section { return presentFolded(w, query, nil) }
+
+// presentFolded is present with the groups in folds, by key, folded.
+func presentFolded(w *world.World, query string, folds map[string]bool) []section {
 	words := strings.Fields(strings.ToLower(query))
 	shown := map[*world.Session]bool{}
 	session := func(s *world.Session) bool {
@@ -160,10 +190,28 @@ func present(w *world.World, query string) []section {
 			}
 			continue
 		}
-		for _, s := range p.Sessions {
+		for _, s := range p.Ungrouped {
 			if session(s) {
 				sec.Entries = append(sec.Entries, entry{kind: sessionEntry, sess: s})
 				shown[s] = true
+			}
+		}
+		for _, g := range p.Groups {
+			key := groupKey(p.Root, g.Name)
+			var members []entry
+			for _, s := range g.Sessions {
+				if session(s) {
+					members = append(members, entry{kind: sessionEntry, sess: s, group: g, fold: key})
+					shown[s] = true
+				}
+			}
+			if len(members) == 0 {
+				continue
+			}
+			folded := len(words) == 0 && folds[key]
+			sec.Entries = append(sec.Entries, entry{kind: groupEntry, proj: p, group: g, fold: key, shown: len(members), folded: folded})
+			if !folded {
+				sec.Entries = append(sec.Entries, members...)
 			}
 		}
 		for _, t := range p.Terminals {
@@ -232,7 +280,7 @@ func matches(secs []section) int {
 	for _, e := range flatten(secs) {
 		k := e.key()
 		switch {
-		case e.kind == projectEntry && !e.proj.Empty():
+		case e.kind == projectEntry && !e.proj.Empty(), e.kind == groupEntry:
 			continue
 		case e.sess != nil:
 			k = e.sess.SessionID

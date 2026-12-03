@@ -159,6 +159,8 @@ type Project struct {
 	Pins      []string       // its pinned directories, as given, sorted
 	Open      []issues.Issue // its open issues, by number then root
 	Sessions  []*Session     // its sessions in a terminal, newest started first
+	Ungrouped []*Session     // Sessions whose owners named them into no group
+	Groups    []*Group       // the groups the rest are in, by name as NameLess orders them
 	Members   []*Session     // every session whose cwd is in it, away or not
 	Terminals []*Terminal    // its terminals, by window
 	InReview  int            // its open issues in review

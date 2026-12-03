@@ -228,10 +228,28 @@ with nothing in it. A session that another app started, such as an editor
 plugin's chat panel, has no terminal. It goes in a section of its own, "in other apps", dimmed and named after the app
 that runs it. When the entry under the cursor goes away, the cursor moves
 to the one after it in its project, or to the one before it when it was
-last, and it skips the projects' rules. When nothing it was beside is
+last, and it skips the projects' rules and the headings of open groups. When nothing it was beside is
 left, it goes to the first entry now in the project: the rule of a
 pinned project that has emptied, or the session that started in a
 pinned project that had nothing in it.
+
+A name you give a session can also put it in a group. After `/rename
+auth: token refresh` the session is in the group `auth` and its row reads
+`token refresh`. The group is the text before the first `: `, and it needs
+text on both sides. Names are compared exactly, so `Auth` is a different
+group, and a title Claude Code generated never groups a session. In a
+project, the sessions in no group come first, then each group in
+alphabetical order under a heading that counts its sessions. A group's
+sessions are indented under the heading, newest started first, and the
+agents' pane still lists them by their full names.
+
+`z` folds the group the cursor is in and leaves the cursor on its
+heading. `z` or `enter` on the heading opens it again. A folded heading
+shows `▸` instead of `▾` and says how many of its sessions are waiting on
+you. Folds last until the view restarts. A search shows every match
+whether its group is folded or not. `n`, or `enter` on a match, opens the
+group of the session it goes to. Moving among the agents leaves folds as
+they are, and marks the folded heading in place of the hidden row.
 
 The agents are a panel of their own, under the list. They hold every
 session in the list once more, in order of priority: those that need you
@@ -434,7 +452,7 @@ cockpit has no panels mode, since it fills the window.
 In the list, `j`/`k` move, as far as its first and last entries: the
 agents have their own pane below it.
 `g` goes to the first entry under the top project's rule, and `G` to the
-last entry. `n` jumps to the next session
+last entry. `z` folds or opens a group, as above. `n` jumps to the next session
 that needs you, `N` to the previous one, and `/`
 searches. In the agents' pane the same keys move among the agents: `g`
 and `G` go to the first and last of them, and `n` and `N` to the next and
@@ -452,7 +470,7 @@ a session in another app, `enter` brings that app to the front, on the
 machine overview runs on; typed from another machine, it says so instead.
 While you are searching, `enter` acts on the selected match and clears the
 search. The footer names what `enter` does on the selected entry, in the
-list, in the cockpit and while searching: `type`, `attach` or `open app`. Where `enter` would only say how to start something, the
+list, in the cockpit and while searching: `type`, `attach`, `open app`, or on a group's heading `fold` or `unfold`. Where `enter` would only say how to start something, the
 footer leaves it out. On a terminal, `enter` moves the keyboard into the pane right of
 the list, and of several splits there, the one you used last. `x` stops a
 background session or closes a terminal, and asks first; closing a

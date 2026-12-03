@@ -479,3 +479,37 @@ func TestIssuesIDIsOfTheRoot(t *testing.T) {
 		t.Errorf("an untracked root's id %q", got)
 	}
 }
+
+func TestSplitName(t *testing.T) {
+	for _, c := range []struct {
+		name, group, rest string
+		ok                bool
+	}{
+		{"auth: token refresh", "auth", "token refresh", true},
+		{"auth : token", "auth", "token", true},
+		{"a: b: c", "a", "b: c", true},
+		{"Auth: x", "Auth", "x", true},
+		{"auth:token", "", "", false},
+		{"auth:", "", "", false},
+		{"auth: ", "", "", false},
+		{": rest", "", "", false},
+		{" : rest", "", "", false},
+		{"no separator", "", "", false},
+		{"", "", "", false},
+	} {
+		g, r, ok := SplitName(c.name)
+		if ok != c.ok || (ok && (g != c.group || r != c.rest)) {
+			t.Errorf("SplitName(%q) = %q, %q, %v; want %q, %q, %v", c.name, g, r, ok, c.group, c.rest, c.ok)
+		}
+	}
+}
+
+func TestANameWithNoGroupInItGroupsNothing(t *testing.T) {
+	s := &Session{Row: fleet.Row{Title: "solo", Named: true}}
+	if g := s.Group(); g != "" {
+		t.Fatalf("group %q", g)
+	}
+	if got := s.Short(); got != "solo" {
+		t.Fatalf("short %q", got)
+	}
+}

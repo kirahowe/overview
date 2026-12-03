@@ -6,6 +6,7 @@ package tui
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,11 +111,14 @@ type model struct {
 	agentsTop int    // and of the agents
 	filter    string
 	filtering bool
-	confirm   string // the key of a session to stop or a terminal to close, waiting on a yes
-	verdict   verdictPrompt
-	help      bool
-	helpTop   int // the first line of the help shown, when it is taller than its pane
-	frame     int
+	// folds are the groups whose sessions the list hides, by key. A map
+	// no copy of the model changes in place, as withRead has it.
+	folds   map[string]bool
+	confirm string // the key of a session to stop or a terminal to close, waiting on a yes
+	verdict verdictPrompt
+	help    bool
+	helpTop int // the first line of the help shown, when it is taller than its pane
+	frame   int
 
 	digests      []string
 	digestIdx    int
@@ -634,8 +638,17 @@ func first(es []entry) int {
 
 // landing says whether the cursor lands on e when it is put somewhere
 // rather than moved there: anything but the heading of a project with
-// something under it, which j and k and a click still reach.
-func landing(e entry) bool { return e.kind != projectEntry || e.proj.Empty() }
+// something under it or of an open group, which j and k and a click still
+// reach. A folded group's heading is all the list shows of its sessions.
+func landing(e entry) bool {
+	switch e.kind {
+	case groupEntry:
+		return e.folded
+	case projectEntry:
+		return e.proj.Empty()
+	}
+	return true
+}
 
 // printable cleans typed or pasted filter text: tabs become spaces and other
 // control characters, which would have no width and break the layout, go.
@@ -673,7 +686,97 @@ func (m model) moveTo(es []entry, i int) model {
 		m.sel, m.confirm, m.entering = k, "", ""
 		m = m.setOpened(tmux.Pane{})
 	}
+	return m.reveal(es[i])
+}
+
+// reveal unfolds the group of the session e shows, so the cursor on it
+// is not on a row the list hides. The agents' entries leave folds alone:
+// the group's heading stands in for the session in the projects (see
+// echoes). While a search applies, which shows every match whatever is
+// folded, it does nothing.
+func (m model) reveal(e entry) model {
+	if s, ok := e.session(); ok && e.alias == "" && m.filter == "" {
+		return m.unfold(sessionGroupKey(s))
+	}
 	return m
+}
+
+// standIn puts the cursor on the heading of the folded group that hides
+// its session, as when a search that showed it is cleared or a refresh
+// renames the session into the group.
+func (m model) standIn() model {
+	if m.filter != "" || m.shown(m.sel) {
+		return m
+	}
+	if s := m.world().Sessions[m.sel]; s != nil && m.folds[sessionGroupKey(s)] {
+		m.sel, m.confirm = sessionGroupKey(s), ""
+	}
+	return m
+}
+
+// pruneFolds drops the folds of groups the world no longer has, so a
+// group that comes back later starts open.
+func (m model) pruneFolds() model {
+	if len(m.folds) == 0 {
+		return m
+	}
+	have := map[string]bool{}
+	for _, p := range m.world().Projects {
+		for _, g := range p.Groups {
+			have[groupKey(p.Root, g.Name)] = true
+		}
+	}
+	for k := range m.folds {
+		if !have[k] {
+			m.folds = maps.Clone(m.folds)
+			maps.DeleteFunc(m.folds, func(k string, _ bool) bool { return !have[k] })
+			break
+		}
+	}
+	return m
+}
+
+// unfold opens the group of key, a no-op for one that is open.
+func (m model) unfold(key string) model {
+	if !m.folds[key] {
+		return m
+	}
+	m.folds = maps.Clone(m.folds)
+	delete(m.folds, key)
+	return m
+}
+
+// toggleFold folds the group e is in, or opens it. Folding it puts the
+// cursor on its heading, so it is not left on a session the list hides.
+// A search shows every match, so there is nothing to fold while one
+// applies.
+func (m model) toggleFold(e entry) model {
+	switch {
+	case e.fold == "":
+		return m.say("z folds a group of sessions: move to one in the list")
+	case m.filter != "":
+		return m.say("a search shows every match: clear it to fold groups")
+	case m.folds[e.fold]:
+		return m.unfold(e.fold)
+	}
+	m.folds = maps.Clone(m.folds)
+	if m.folds == nil {
+		m.folds = map[string]bool{}
+	}
+	m.folds[e.fold] = true
+	es := m.ordered()
+	if i := slices.IndexFunc(es, func(c entry) bool { return c.key() == e.fold }); i >= 0 {
+		m = m.moveTo(es, i)
+	}
+	return m
+}
+
+// expanded is the list as the cursor would walk it with every group open.
+func (m model) expanded() []entry {
+	if len(m.folds) == 0 || m.filter != "" {
+		return m.ordered()
+	}
+	return flatten(present(m.world(), m.filter))
 }
 
 // stuck is where the cursor goes when the session it was on had a pane in
@@ -720,6 +823,9 @@ func nearest(old []string, sel string, listed func(string) bool) (string, bool) 
 // the heading of a pinned project that had nothing in it and has now, to
 // what started there.
 func (m model) keepNear(before model) model {
+	if s := m.standIn(); s.sel != m.sel {
+		return s
+	}
 	es := m.ordered()
 	if m.shown(m.sel) {
 		if key, ok := filled(before.ordered(), es, m.sel); ok {
@@ -887,8 +993,9 @@ func (m model) keepCursor(before model) model {
 			m.sel, m.confirm = key, ""
 		}
 		// With no entry there, the cursor stays as it is, even on an entry
-		// that is not shown, so nothing moves when the keyboard comes back.
-		return m
+		// that is not shown, so nothing moves when the keyboard comes back,
+		// except off a session a fold hides, onto its group's heading.
+		return m.standIn()
 	}
 	return m.stick(before).keepNear(before).keepSel()
 }
@@ -985,7 +1092,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // on an entry that is shown, the list scrolled only as far as the cursor
 // needs, and the issues card's cursor on an issue it lists.
 func (m model) settle(before model) model {
-	m = m.keepCursor(before)
+	m = m.pruneFolds().keepCursor(before)
 	switch {
 	case m.w > 0 && m.screen == sessionsScreen:
 		col := m.shownColumn()
@@ -1291,7 +1398,10 @@ func (m model) apply(a action) (model, tea.Cmd) {
 		}
 		return m.moveTo(es, max(lo, min(to, hi-1))), nil
 	case nextNeedy:
-		// Wraps round the list, or the cursor's side of it.
+		// Wraps round the list, or the cursor's side of it, through the
+		// sessions of folded groups, which moveTo opens.
+		es = m.expanded()
+		_, i, _ = m.selected(es)
 		lo, hi := side(es, i, m.apart())
 		stops := needy
 		if lo > 0 {
@@ -1311,6 +1421,8 @@ func (m model) apply(a action) (model, tea.Cmd) {
 		m.digestScroll = max(0, min(a.n, len(m.digestLines())-m.digestRows()))
 	case stepDigest:
 		return m, m.showDigest(m.digestIdx + a.n)
+	case fold:
+		return m.toggleFold(e), nil
 	case search:
 		m.filtering = true
 	case typeText, backspace:
@@ -1333,8 +1445,10 @@ func (m model) apply(a action) (model, tea.Cmd) {
 		}
 	case cancelSearch:
 		m.filter, m.filtering = "", false
+		return m.standIn(), nil
 	case clearFilter:
 		m.filter = ""
+		return m.standIn(), nil
 	case open:
 		// What enter does is decided on the list as the user sees it, as
 		// the footer's hint is, before a search is cleared.
@@ -1348,6 +1462,7 @@ func (m model) apply(a action) (model, tea.Cmd) {
 			m.filtering = false
 			if ok {
 				m.filter = ""
+				m = m.reveal(e)
 			}
 		}
 		if !ok {
@@ -1589,7 +1704,7 @@ func (m model) rootOf(e entry, ok bool) string {
 		return m.root(m.cwd)
 	case e.kind == terminalEntry:
 		return e.term.Root
-	case e.kind == projectEntry:
+	case e.kind == projectEntry, e.kind == groupEntry:
 		return e.proj.Root
 	}
 	return m.root(e.sess.Cwd)
@@ -1620,6 +1735,7 @@ const (
 	enterType                    // the keyboard goes to the entry's pane beside the list
 	enterAttach                  // a background session gets an attach pane first
 	enterApp                     // the app a session runs inside comes forward
+	enterFold                    // a group's sessions are hidden, or listed again
 )
 
 // label is how the footer names what enter does, "" when it only says
@@ -1632,6 +1748,8 @@ func (k enterKind) label() string {
 		return "attach"
 	case enterApp:
 		return "open app"
+	case enterFold:
+		return "fold"
 	}
 	return ""
 }
@@ -1645,6 +1763,8 @@ func (m model) enterOn(e entry) (entry, enterKind) {
 	switch e.kind {
 	case projectEntry:
 		return e, enterSays
+	case groupEntry:
+		return e, enterFold
 	case terminalEntry:
 		if m.mux == nil {
 			return e, enterSays
@@ -1671,6 +1791,8 @@ func (m model) enterOn(e entry) (entry, enterKind) {
 // carry does k, what enterOn decided, to e, the entry it decided on.
 func (m model) carry(e entry, k enterKind) (model, tea.Cmd) {
 	switch k {
+	case enterFold:
+		return m.toggleFold(e), nil
 	case enterType:
 		if e.kind == terminalEntry {
 			m.entering = e.term.Pane

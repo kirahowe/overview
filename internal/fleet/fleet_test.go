@@ -134,7 +134,7 @@ func TestReadThreadKeepsOnlyTurnsInTheWindow(t *testing.T) {
 	}
 
 	m, ok := NewTranscripts().Facts(path)
-	if !ok || m.Title != "Add a test" || m.LastPrompt != "add a test" || m.LastReply != "Test added and passing." {
+	if !ok || m.Title != "Add a test" || m.Named || m.LastPrompt != "add a test" || m.LastReply != "Test added and passing." {
 		t.Fatalf("unexpected facts: %+v", m)
 	}
 	if turns := RecentTurns(path, 5); len(turns) != 2 || turns[0].Prompt != "old prompt" {
@@ -616,5 +616,20 @@ func TestReadThreadNamesTheSessionByItsOwnersName(t *testing.T) {
 	th, err := readThread(path, time.Time{})
 	if err != nil || th.Title != "auth: refresh" {
 		t.Fatalf("thread %+v, %v", th, err)
+	}
+}
+
+func TestFactsSayWhetherTheTitleIsTheOwnersName(t *testing.T) {
+	dir := t.TempDir()
+	for name, tail := range map[string]string{
+		"generated": "",
+		"named":     `{"type":"custom-title","customTitle":"auth: refresh","sessionId":"s"}` + "\n",
+	} {
+		path := filepath.Join(dir, name+".jsonl")
+		os.WriteFile(path, []byte(transcript+tail), 0o644)
+		f, ok := NewTranscripts().Facts(path)
+		if !ok || f.Named != (name == "named") {
+			t.Errorf("%s: facts %+v", name, f)
+		}
 	}
 }

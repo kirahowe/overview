@@ -164,6 +164,7 @@ func Derive(in Inputs) World {
 	for _, p := range w.byName {
 		bySession(p.Sessions)
 		bySession(p.Members)
+		p.Ungrouped, p.Groups = groupSessions(p.Sessions)
 		byWindow(p.Terminals)
 		// The list shows a project with something in it, or a pinned one.
 		if !p.Empty() || p.Pinned {
