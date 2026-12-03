@@ -37,13 +37,13 @@ type Live struct {
 // the view attach to it or stop it.
 func (l Live) Background() bool { return l.Kind == "background" }
 
-// configDirVar is Claude Code's own interface for choosing a config
+// ConfigDirVar is Claude Code's own interface for choosing a config
 // directory. It reaches only the child overview sets it on, so it is the
 // exception to overview passing its settings as arguments.
-const configDirVar = "CLAUDE_CONFIG_DIR"
+const ConfigDirVar = "CLAUDE_CONFIG_DIR"
 
 // ClaudeEnv is the environment overview sets for a claude it starts:
-// configDirVar naming this home, or nothing for ~/.claude. Claude Code
+// ConfigDirVar naming this home, or nothing for ~/.claude. Claude Code
 // keeps its state in ~/.claude.json only while the variable is unset, and
 // in <dir>/.claude.json once it is set, even to ~/.claude. Setting it
 // there would start the session on a second, empty state file, with no
@@ -52,13 +52,13 @@ func (h Home) ClaudeEnv() []string {
 	if h.User != "" && h.Dir == filepath.Join(h.User, ".claude") {
 		return nil
 	}
-	return []string{configDirVar + "=" + h.Dir}
+	return []string{ConfigDirVar + "=" + h.Dir}
 }
 
 // claudeEnviron is overview's environment for a claude it runs itself,
-// with any configDirVar overview inherited replaced by ClaudeEnv.
+// with any ConfigDirVar overview inherited replaced by ClaudeEnv.
 func (h Home) claudeEnviron() []string {
-	env := slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, configDirVar+"=") })
+	env := slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, ConfigDirVar+"=") })
 	return append(env, h.ClaudeEnv()...)
 }
 

@@ -26,12 +26,8 @@ status 2.
 `--home` takes a path or a short name: `work` means `~/.claude-work`. Without
 the flag, the `home =` line of overview's config file decides. With neither,
 overview watches Claude Code's default directory, `~/.claude`. If you also
-have `~/.claude-<name>` directories, it says on stderr which one it picked,
-since the sessions you want may be in another. The claude sessions
-overview starts get `CLAUDE_CONFIG_DIR` set to the home, except for
-`~/.claude`. Claude Code keeps its login and trusted folders in
-`~/.claude.json` only while that variable is unset, and setting it, even
-to `~/.claude`, would start sessions on a second, empty state file. One process looks at one config directory, and
+have `~/.claude-<name>` directories, it names `~/.claude` and those on stderr,
+since the sessions you want may be in another. One process looks at one config directory, and
 all of its state lives in `<home>/overview/`, so personal and work
 sessions never appear together.
 
@@ -571,7 +567,11 @@ to the session. Sessions started from overview get `CLAUDE_CONFIG_DIR`
 set to the config directory it is watching, so they show up in the list.
 Terminals get it too, so a `claude` you type into one shows up as well.
 That is Claude Code's own way to pick a config directory, and the only
-environment variable overview sets or reads.
+environment variable overview sets. The `~/.claude` home is the
+exception: there overview leaves the variable unset, and removes one it
+inherited, because Claude Code keeps its login and trusted folders in
+`~/.claude.json` only while the variable is unset. Set, even to
+`~/.claude`, it starts sessions on a second, empty state file.
 
 ## Reviewing a session's changes
 

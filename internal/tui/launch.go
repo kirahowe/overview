@@ -99,6 +99,13 @@ func Launch(home fleet.Home, socket, dir string, settings []string, cwd string) 
 	if err := ensureView(srv, session, viewCommand(exe, srv.Socket(), session, cwd, settings), viewKey(settings, build)); err != nil {
 		return err
 	}
+	// The server keeps the environment of the shell that started it. A
+	// CLAUDE_CONFIG_DIR from there would reach every pane, and on the
+	// ~/.claude home, which leaves it unset, point claude at the wrong
+	// state file. Every other home sets it on its panes itself.
+	if err := srv.UnsetGlobalEnv(fleet.ConfigDirVar); err != nil {
+		return err
+	}
 	// The client passes the terminal's environment, TERM and the rest, on
 	// to tmux unread.
 	return syscall.Exec(tmuxPath, []string{"tmux", tmux.UTF8, "-S", srv.Socket(), "attach-session", "-t", "=" + session}, os.Environ())

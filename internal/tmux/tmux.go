@@ -822,6 +822,14 @@ func (s Server) KillWindow(window string) error {
 	return err
 }
 
+// UnsetGlobalEnv removes name from the server's global environment, which
+// the server copied from whatever process started it and every new pane
+// inherits.
+func (s Server) UnsetGlobalEnv(name string) error {
+	_, err := s.run("set-environment", "-g", "-u", name)
+	return err
+}
+
 // Detach detaches the client the calling pane is shown in.
 func (s Server) Detach() error {
 	_, err := s.run("detach-client")

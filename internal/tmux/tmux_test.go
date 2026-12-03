@@ -558,6 +558,22 @@ func TestANarrowingWindowSqueezesTheList(t *testing.T) {
 
 // respawn-pane keeps a pane's options, which is how the view's pane keeps
 // its marks across a restart.
+func TestUnsetGlobalEnvKeepsItFromNewPanes(t *testing.T) {
+	s := testServer(t)
+	if _, err := s.Spawn("ov", "", nil, "sleep", "300"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.run("set-environment", "-g", "OV_TEST_VAR", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UnsetGlobalEnv("OV_TEST_VAR"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.run("show-environment", "-g", "OV_TEST_VAR"); err == nil {
+		t.Fatalf("still set: %q", out)
+	}
+}
+
 func TestRespawnKeepsPaneOptions(t *testing.T) {
 	s := testServer(t)
 	p, err := s.Spawn("ov", "", nil, "sleep", "300")
