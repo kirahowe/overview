@@ -426,9 +426,25 @@ set -g window-status-current-format ''
                  "282c34" "e06c75" "98c379" "e5c07b" "61afef" "c678dd" "56b6c2" "abb2bf"
                  "5c6370" "e06c75" "98c379" "e5c07b" "61afef" "c678dd" "56b6c2" "ffffff"]))
 
+;; The recording ends when the outer client detaches, and tmux's goodbye
+;; (a cleared screen and "[detached (from session demo)]") would be the
+;; frame the gif holds and loops through. Cut from the last screen clear
+;; before that message, so the gif ends on the fleet.
+(defn trimmed-cast [cast]
+  (let [[header & events] (str/split-lines (slurp cast))
+        data #(let [[_ kind d] (json/parse-string %)] (when (= kind "o") d))
+        detach (or (first (keep-indexed #(when (some-> (data %2) (str/includes? "[detached")) %1) events))
+                   (throw (ex-info (str "no detach in " cast) {})))
+        clear (or (last (filter #(some-> (data (nth events %)) (str/includes? "\u001b[2J")) (range detach)))
+                  (throw (ex-info (str "no screen clear before the detach in " cast) {})))
+        out (str (fs/strip-ext cast) "-trimmed.cast")]
+    (spit out (str/join "\n" (cons header (take clear events))))
+    out))
+
 (defn render! [cast]
   (let [gif (str (fs/strip-ext cast) ".gif")
-        mp4 (str (fs/strip-ext cast) ".mp4")]
+        mp4 (str (fs/strip-ext cast) ".mp4")
+        cast (trimmed-cast cast)]
     ;; Twice the size it is read at. GitHub shrinks the gif to the README's
     ;; width and a retina screen draws it at half its pixels, so at 15px
     ;; the text came out soft either way. It costs size: about 9 MB.
