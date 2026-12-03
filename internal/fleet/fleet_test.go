@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -577,5 +578,32 @@ func TestLaunchWritesTheBuiltInInstructionsToTheDefaultDir(t *testing.T) {
 	home.OrchestratorDir = filepath.Join(dir, "elsewhere")
 	if _, err := home.launch(orchestratorState{Every: time.Hour, Model: "sonnet"}, "s-1"); err == nil {
 		t.Fatal("launched with no AGENTS.md")
+	}
+}
+
+func TestClaudeEnvLeavesTheDefaultUnset(t *testing.T) {
+	user := t.TempDir()
+	if env := (Home{Dir: filepath.Join(user, ".claude"), User: user}).ClaudeEnv(); env != nil {
+		t.Fatalf("~/.claude: env %q, want none, so claude keeps ~/.claude.json", env)
+	}
+	work := filepath.Join(user, ".claude-work")
+	if env := (Home{Dir: work, User: user}).ClaudeEnv(); len(env) != 1 || env[0] != "CLAUDE_CONFIG_DIR="+work {
+		t.Fatalf("~/.claude-work: env %q", env)
+	}
+}
+
+func TestClaudeEnvironDropsAnInheritedConfigDir(t *testing.T) {
+	user := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(user, ".claude-other"))
+	for _, h := range []Home{{Dir: filepath.Join(user, ".claude"), User: user}, {Dir: filepath.Join(user, ".claude-work"), User: user}} {
+		var got []string
+		for _, e := range h.claudeEnviron() {
+			if strings.HasPrefix(e, "CLAUDE_CONFIG_DIR=") {
+				got = append(got, e)
+			}
+		}
+		if !slices.Equal(got, h.ClaudeEnv()) {
+			t.Fatalf("%s: config dir entries %q, want %q", h.Dir, got, h.ClaudeEnv())
+		}
 	}
 }

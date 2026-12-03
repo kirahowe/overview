@@ -27,7 +27,11 @@ status 2.
 the flag, the `home =` line of overview's config file decides. With neither,
 overview watches Claude Code's default directory, `~/.claude`. If you also
 have `~/.claude-<name>` directories, it says on stderr which one it picked,
-since the sessions you want may be in another. One process looks at one config directory, and
+since the sessions you want may be in another. The claude sessions
+overview starts get `CLAUDE_CONFIG_DIR` set to the home, except for
+`~/.claude`. Claude Code keeps its login and trusted folders in
+`~/.claude.json` only while that variable is unset, and setting it, even
+to `~/.claude`, would start sessions on a second, empty state file. One process looks at one config directory, and
 all of its state lives in `<home>/overview/`, so personal and work
 sessions never appear together.
 

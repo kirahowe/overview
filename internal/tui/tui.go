@@ -1724,7 +1724,7 @@ func (m model) enterNote(e entry) string {
 
 // claudeEnv is what a pane overview starts is given, so a claude in it,
 // started by overview or typed by the user, joins this config directory.
-func (m model) claudeEnv() []string { return []string{m.home.ClaudeEnv()} }
+func (m model) claudeEnv() []string { return m.home.ClaudeEnv() }
 
 // start runs a new claude at dir, a project's root, in a window of its own
 // that the stage shows until the session joins the list.

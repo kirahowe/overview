@@ -753,7 +753,7 @@ func TestEnterOnABackgroundSessionAttachesBesideTheList(t *testing.T) {
 	if got := strings.Join(call.command, " "); !strings.HasSuffix(got, "attach abc123") || call.session != "ov" {
 		t.Fatalf("spawned %q in %s", got, call.session)
 	}
-	if !slices.Contains(call.env, m.home.ClaudeEnv()) {
+	if !slices.Equal(call.env, m.home.ClaudeEnv()) || len(call.env) != 1 {
 		t.Fatalf("env %v", call.env)
 	}
 	attach := paneOf(m, bg)
@@ -1612,7 +1612,7 @@ func TestTOpensATerminalThatTheCursorTakes(t *testing.T) {
 	}
 	call := f.spawned[0]
 	if call.dir != "/code/app" || call.session != "ov" || len(call.command) != 0 ||
-		!slices.Equal(call.env, []string{m.home.ClaudeEnv()}) {
+		!slices.Equal(call.env, m.home.ClaudeEnv()) || len(call.env) != 1 {
 		t.Fatalf("spawned %+v", call)
 	}
 	shell := f.panes[len(f.panes)-1]

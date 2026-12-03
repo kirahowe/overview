@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -35,16 +37,35 @@ type Live struct {
 // the view attach to it or stop it.
 func (l Live) Background() bool { return l.Kind == "background" }
 
-// ClaudeEnv is the one variable overview sets for a claude it starts. It
-// is Claude Code's own interface for choosing a config directory, and it
-// reaches only that child, so it is the exception to overview passing its
-// settings as arguments.
-func (h Home) ClaudeEnv() string { return "CLAUDE_CONFIG_DIR=" + h.Dir }
+// configDirVar is Claude Code's own interface for choosing a config
+// directory. It reaches only the child overview sets it on, so it is the
+// exception to overview passing its settings as arguments.
+const configDirVar = "CLAUDE_CONFIG_DIR"
+
+// ClaudeEnv is the environment overview sets for a claude it starts:
+// configDirVar naming this home, or nothing for ~/.claude. Claude Code
+// keeps its state in ~/.claude.json only while the variable is unset, and
+// in <dir>/.claude.json once it is set, even to ~/.claude. Setting it
+// there would start the session on a second, empty state file, with no
+// login and no trusted folders.
+func (h Home) ClaudeEnv() []string {
+	if h.User != "" && h.Dir == filepath.Join(h.User, ".claude") {
+		return nil
+	}
+	return []string{configDirVar + "=" + h.Dir}
+}
+
+// claudeEnviron is overview's environment for a claude it runs itself,
+// with any configDirVar overview inherited replaced by ClaudeEnv.
+func (h Home) claudeEnviron() []string {
+	env := slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, configDirVar+"=") })
+	return append(env, h.ClaudeEnv()...)
+}
 
 // claude runs h.Claude against this home.
 func (h Home) claude(args ...string) *exec.Cmd {
 	cmd := exec.Command(h.Claude, args...)
-	cmd.Env = append(os.Environ(), h.ClaudeEnv())
+	cmd.Env = h.claudeEnviron()
 	return cmd
 }
 
@@ -64,7 +85,7 @@ func (h Home) liveIn(limit time.Duration) ([]Live, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, h.Claude, "agents", "--json")
-	cmd.Env = append(os.Environ(), h.ClaudeEnv())
+	cmd.Env = h.claudeEnviron()
 	// What claude started may hold its output open after it is killed:
 	// stop waiting for that soon after.
 	cmd.WaitDelay = limit / 10
