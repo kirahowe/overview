@@ -515,6 +515,17 @@ func (r *rig) entered(t *testing.T, session pane) {
 	})
 }
 
+// shell says whether p runs tmux's default shell, as a terminal t opened
+// does. Every other pane the view starts names its command, which tmux
+// keeps as the pane's start command from the moment it makes the pane.
+// The agents' pane is marked as such only by a later command, so for a
+// moment it is neither marked nor running overview yet, and only its
+// start command tells it from a terminal.
+func (r *rig) shell(p pane) bool {
+	start, err := r.ov.run("display-message", "-p", "-t", p.id, "#{pane_start_command}")
+	return err == nil && start == "" && !p.ours() && p.id != r.holder
+}
+
 func (r *rig) windowOf(id string) string {
 	for _, p := range r.ov.panes() {
 		if p.id == id {
@@ -538,9 +549,6 @@ func (r *rig) active() string {
 func TestTerminalsAndProjects(t *testing.T) {
 	r := launch(t, "t")
 	isSleep := func(p pane) bool { return p.command == "sleep" && !p.ours() }
-	isShell := func(p pane) bool {
-		return p.command != "sleep" && p.command != "overview" && !p.ours() && p.id != r.holder
-	}
 
 	// A session in work, listed.
 	before := r.ov.panes()
@@ -558,7 +566,7 @@ func TestTerminalsAndProjects(t *testing.T) {
 	// the list beside it and the keyboard in it.
 	before = r.ov.panes()
 	r.press("t")
-	shell := r.fresh(t, "a terminal window", before, isShell)
+	shell := r.fresh(t, "a terminal window", before, r.shell)
 	waitFor(t, "the terminal shown and focused", func() (bool, string) {
 		ok, say := beside(r.ov.panes(), shell.id, 0)
 		return ok && r.active() == shell.id, say + ", active " + r.active()
@@ -688,9 +696,6 @@ func TestTerminalsAndProjects(t *testing.T) {
 func TestTheListStaysWhileYouType(t *testing.T) {
 	r := launch(t, "k")
 	isSleep := func(p pane) bool { return p.command == "sleep" && !p.ours() }
-	isShell := func(p pane) bool {
-		return p.command != "sleep" && p.command != "overview" && !p.ours() && p.id != r.holder
-	}
 
 	before := r.ov.panes()
 	r.press("c")
@@ -705,7 +710,7 @@ func TestTheListStaysWhileYouType(t *testing.T) {
 
 	before = r.ov.panes()
 	r.press("t")
-	shell := r.fresh(t, "a terminal window", before, isShell)
+	shell := r.fresh(t, "a terminal window", before, r.shell)
 	waitFor(t, "the terminal shown and focused", func() (bool, string) {
 		ok, say := beside(r.ov.panes(), shell.id, 0)
 		return ok && r.active() == shell.id && strings.Contains(r.screen(), "$ "), say + ", active " + r.active()
