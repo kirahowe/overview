@@ -436,8 +436,14 @@ func TestOverviewInTmux(t *testing.T) {
 
 // screen is what the list's column shows: the list's pane and, under it,
 // the agents' pane when there is one, whose last line is then the footer.
+// While the list is zoomed tmux hides the agents' pane, which keeps the
+// last screen the view sent it before the zoom, so it is left out.
 func (r *rig) screen() string {
+	zoomed, _ := r.ov.run("display-message", "-p", "-t", r.list.id, "#{window_zoomed_flag}")
 	out, _ := r.ov.run("capture-pane", "-p", "-t", r.list.id)
+	if zoomed == "1" {
+		return out
+	}
 	return out + r.agentsScreen()
 }
 
@@ -1124,9 +1130,12 @@ func TestCockpitIssuesCard(t *testing.T) {
 	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
-	waitFor(t, "the list beside the session", func() (bool, string) {
+	// The agents' pane opens a moment after the session is listed. Waiting
+	// for it means the cockpit always zooms over it, rather than only when
+	// the pane wins the race with o.
+	waitFor(t, "the list beside the session, the agents' pane under it", func() (bool, string) {
 		ok, say := beside(r.ov.panes(), session.id, 0)
-		return ok && strings.Contains(r.screen(), "e2e-0"), say
+		return ok && strings.Contains(r.agentsScreen(), "e2e-0"), say + "\n" + r.screen()
 	})
 	width := listPane(r.ov.panes()).w
 	// footer is the screen's last line, where the key hints are.
