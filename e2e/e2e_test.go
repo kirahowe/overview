@@ -503,6 +503,18 @@ func (r *rig) fresh(t *testing.T, what string, before []pane, is func(pane) bool
 	return got
 }
 
+// entered waits for the keyboard to be in session, a pane c started,
+// which is where c leaves it. tmux lists the pane as soon as it starts,
+// but the view selects it only once the list has moved beside it, a few
+// tmux commands later. A test that selects the list before then has the
+// keyboard taken back into the session.
+func (r *rig) entered(t *testing.T, session pane) {
+	t.Helper()
+	waitFor(t, "the keyboard in the new session", func() (bool, string) {
+		return r.active() == session.id, r.active()
+	})
+}
+
 func (r *rig) windowOf(id string) string {
 	for _, p := range r.ov.panes() {
 		if p.id == id {
@@ -534,6 +546,7 @@ func TestTerminalsAndProjects(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the session in the list", func() (bool, string) {
@@ -624,6 +637,7 @@ func TestTerminalsAndProjects(t *testing.T) {
 	before = r.ov.panes()
 	r.press("c")
 	started := r.fresh(t, "a session in the pinned project", before, isSleep)
+	r.entered(t, started)
 	// The view marks the window once the pane is there, in a command of
 	// its own.
 	waitFor(t, "the session's window marked with its project", func() (bool, string) {
@@ -681,6 +695,7 @@ func TestTheListStaysWhileYouType(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the session in the list", func() (bool, string) {
@@ -798,6 +813,7 @@ func TestTasks(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	if got := r.ov.must("display-message", "-p", "-t", session.id, "#{pane_start_command}"); strings.Contains(got, "Work on") {
 		t.Fatalf("c on a project started a session on an issue: %q", got)
 	}
@@ -884,6 +900,7 @@ func TestCockpit(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the list beside the session", func() (bool, string) {
@@ -934,6 +951,7 @@ func TestDigests(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the list beside the session", func() (bool, string) {
@@ -1003,6 +1021,7 @@ func TestPanelsMode(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	one := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, one)
 	r.lists(t, r.work, one)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the session in the list", func() (bool, string) {
@@ -1097,6 +1116,7 @@ func TestCockpitIssuesCard(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	session := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, session)
 	r.lists(t, r.work, session)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the list beside the session", func() (bool, string) {
@@ -1230,6 +1250,7 @@ func TestTheAgentsPane(t *testing.T) {
 		r.ov.must("select-pane", "-t", r.list.id)
 		r.press("c")
 		sessions = append(sessions, r.fresh(t, "a session window", before, isSleep))
+		r.entered(t, sessions[i])
 		r.lists(t, r.work, sessions...)
 		name := fmt.Sprintf("e2e-%d", i)
 		waitFor(t, name+" in the list", func() (bool, string) { s := r.screen(); return strings.Contains(s, name), s })
@@ -1424,6 +1445,7 @@ func TestTheListFollowsTheClient(t *testing.T) {
 	before := r.ov.panes()
 	r.press("c")
 	one := r.fresh(t, "a session window", before, isSleep)
+	r.entered(t, one)
 	r.lists(t, r.work, one)
 	r.ov.must("select-pane", "-t", r.list.id)
 	waitFor(t, "the session in the list", func() (bool, string) {
