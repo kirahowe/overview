@@ -73,6 +73,11 @@ var (
 	// digestField is the label a line under an item starts with, bold or
 	// not. "Waiting since" needs no colon, as older digests wrote it.
 	digestField = regexp.MustCompile(`(?i)^(?:\*\*)?(do|why|since)(?:\*\*)?\s*:(?:\*\*)?\s*|^(waiting since)\b:?\s*`)
+	// digestLabel is the narrower label that marks a line as a field
+	// wherever it stands. Bold, it keeps the colon inside, as in
+	// "**Do:**". "**do**:" is an item's name, since a session can be
+	// called anything, "do" included.
+	digestLabel = regexp.MustCompile(`(?i)^(?:\*\*)?(?:do|why|since)\s*:(?:\*\*)?\s*|^waiting since\b:?\s*`)
 )
 
 // digestBullet is the text of a list item, and whether t is one.
@@ -139,7 +144,7 @@ func ParseDigest(md string) DigestDoc {
 			doc.Stamp = title
 		case heading:
 			section(title)
-		case item != nil && (bullet && indented || digestField.MatchString(body)):
+		case item != nil && (bullet && indented || digestLabel.MatchString(body)):
 			last = item.field(body)
 		case bullet:
 			add(digestHeadOf(body))

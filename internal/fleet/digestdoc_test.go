@@ -127,3 +127,18 @@ func TestDigestSectionKinds(t *testing.T) {
 		}
 	}
 }
+
+// A session can be named anything, so an item called do, why or since
+// stays an item, while the bold label with its colon inside is a field.
+func TestParseDigestKeepsAnItemNamedLikeALabel(t *testing.T) {
+	for _, name := range []string{"do", "why", "since", "Do"} {
+		got := ParseDigest("- **a**: first\n- **" + name + "**: second\n  - **Do:** go\n")
+		want := DigestDoc{Sections: []DigestSection{{Items: []DigestItem{
+			{Names: []string{"a"}, Issue: "first"},
+			{Names: []string{name}, Issue: "second", Do: "go"},
+		}}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("name %q: got %+v, want %+v", name, got, want)
+		}
+	}
+}
