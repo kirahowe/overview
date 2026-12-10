@@ -35,6 +35,9 @@ type Values struct {
 	Socket string // the name of overview's tmux socket
 	Claude string // the claude binary
 	Issues string // the issues binary; "" once resolved means none
+	// OrchestratorDir is where the orchestrator runs, "" for the
+	// default, which the fleet package settles.
+	OrchestratorDir string
 }
 
 // Config is the settings a process runs with. Home stays "" when nothing
@@ -52,6 +55,8 @@ var keys = map[string]func(*Values) *string{
 	"socket": func(v *Values) *string { return &v.Socket },
 	"claude": func(v *Values) *string { return &v.Claude },
 	"issues": func(v *Values) *string { return &v.Issues },
+
+	"orchestrator_dir": func(v *Values) *string { return &v.OrchestratorDir },
 }
 
 // Settings reads "key = value" lines. Blank lines and lines starting with #
@@ -97,7 +102,8 @@ func Parse(src string) (Values, error) {
 // A theme, claude or issues that is a path, rather than a name, is made absolute,
 // so it means the same to every process overview starts: ~/ is user, the
 // user's home directory, and a relative path is from cwd for a flag and
-// from dir for the file.
+// from dir for the file. The orchestrator directory is always a path, so it
+// is made absolute the same way even without a slash in it.
 func Resolve(dir string, flags, file Values, user, cwd string) (Config, error) {
 	pick := func(flag, file, def string) string {
 		switch {
@@ -108,12 +114,18 @@ func Resolve(dir string, flags, file Values, user, cwd string) (Config, error) {
 		}
 		return def
 	}
-	path := func(flag, file, def string) string {
-		v, base := pick(flag, file, def), dir
+	base := func(flag string) string {
 		if flag != "" {
-			base = cwd
+			return cwd
 		}
-		return absolute(v, user, base)
+		return dir
+	}
+	path := func(flag, file, def string) string {
+		return absolute(pick(flag, file, def), user, base(flag))
+	}
+	orchDir := pick(flags.OrchestratorDir, file.OrchestratorDir, "")
+	if orchDir != "" && !strings.HasPrefix(orchDir, "~/") && !filepath.IsAbs(orchDir) {
+		orchDir = filepath.Join(base(flags.OrchestratorDir), orchDir)
 	}
 	c := Config{Dir: dir, User: user, Values: Values{
 		Home:   pick(flags.Home, file.Home, ""),
@@ -121,6 +133,8 @@ func Resolve(dir string, flags, file Values, user, cwd string) (Config, error) {
 		Socket: pick(flags.Socket, file.Socket, DefaultSocket),
 		Claude: path(flags.Claude, file.Claude, DefaultClaude),
 		Issues: path(flags.Issues, file.Issues, DefaultIssues),
+
+		OrchestratorDir: absolute(orchDir, user, dir),
 	}}
 	// tmux -L takes a name; a path would put the socket somewhere else.
 	if strings.ContainsRune(c.Socket, '/') {

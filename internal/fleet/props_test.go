@@ -764,3 +764,27 @@ func TestPropTitleIsTheLastNameElseTheLastAiTitle(t *testing.T) {
 		}
 	})
 }
+
+// Two config directories never share a default orchestrator directory, and
+// none is inside its config directory, where Claude Code refuses the
+// orchestrator's writes.
+func TestPropDefaultOrchestratorDirsNeverMeet(t *testing.T) {
+	part := rapid.StringMatching(`\.?(claude-?)?[a-z.%-]{0,4}`).Filter(func(s string) bool { return s != "" && s != "." && s != ".." })
+	genDir := rapid.Custom(func(t *rapid.T) string {
+		parent := rapid.SampledFrom([]string{"/u", "/srv", "/u/x", "/"}).Draw(t, "parent")
+		return filepath.Join(parent, part.Draw(t, "base"))
+	})
+	rapid.Check(t, func(t *rapid.T) {
+		a, b := genDir.Draw(t, "a"), genDir.Draw(t, "b")
+		da, db := Home{Dir: a, User: "/u"}.DefaultOrchestratorDir(), Home{Dir: b, User: "/u"}.DefaultOrchestratorDir()
+		if a != b && da == db {
+			t.Fatalf("%s and %s share %s", a, b, da)
+		}
+		if strings.HasPrefix(da, a+"/") {
+			t.Fatalf("%s is inside %s", da, a)
+		}
+		if rel, _ := filepath.Rel("/u/.local/state/overview", da); strings.Count(rel, "/") != 1 {
+			t.Fatalf("%s is not one name under the state directory", da)
+		}
+	})
+}

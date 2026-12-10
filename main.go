@@ -72,12 +72,14 @@ Flags:
   --config <dir>       overview's own directory, holding the config file,
                        themes and tmux.conf (default ~/.config/overview)
   --orchestrator-dir <dir>
-                       where the orchestrator runs, with its own AGENTS.md
-                       (default <home>/overview/orchestrator, given the
-                       instructions built into overview)
+                       where the orchestrator runs, with its own AGENTS.md.
+                       Defaults to the config file's orchestrator_dir line,
+                       then ~/.local/state/overview/<home>/orchestrator,
+                       given the instructions built into overview.
 
 The config file is <config dir>/config, with key = value lines for home,
-theme, socket, claude and issues. A flag wins over the file.
+theme, socket, claude, issues and orchestrator_dir. A flag wins over the
+file.
 `
 
 func main() {
@@ -117,7 +119,7 @@ func main() {
 		return
 	}
 	socketPath, session, viewCwd := &c.socketPath, &c.session, &c.cwd
-	configDir, orchDir, every, model := &c.configDir, &c.orchDir, &c.every, &c.model
+	configDir, every, model := &c.configDir, &c.every, &c.model
 
 	// The one place the user's home directory and the working directory
 	// are looked up.
@@ -146,7 +148,7 @@ func main() {
 		return
 	}
 
-	home, err := resolveHome(cfg, *orchDir, cwd)
+	home, err := resolveHome(cfg)
 	if err != nil {
 		fail(err)
 	}
@@ -263,7 +265,7 @@ func orchestrator(home fleet.Home, rest []string, every time.Duration, model str
 
 // resolveHome finds the config directory cfg names and gives it the claude,
 // orchestrator directory and overview command to run with.
-func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
+func resolveHome(cfg config.Config) (fleet.Home, error) {
 	dir, err := fleet.ResolveHome(cfg.Home, cfg.User)
 	if err != nil {
 		return fleet.Home{}, err
@@ -272,14 +274,11 @@ func resolveHome(cfg config.Config, orchDir, cwd string) (fleet.Home, error) {
 		fmt.Fprintf(os.Stderr, "overview: watching %s, since no home was given. To watch %s instead, pass --home or set home in the config file.\n",
 			fleet.ShortDir(dir, cfg.User), strings.Join(shortDirs(others, cfg.User), " or "))
 	}
-	if orchDir != "" && !filepath.IsAbs(orchDir) {
-		orchDir = filepath.Join(cwd, orchDir)
-	}
 	exe, err := fleet.Executable()
 	if err != nil {
 		return fleet.Home{}, err
 	}
-	h := fleet.Home{Dir: dir, Claude: cfg.Claude, OrchestratorDir: orchDir, User: cfg.User, Exe: exe}
+	h := fleet.Home{Dir: dir, Claude: cfg.Claude, OrchestratorDir: cfg.OrchestratorDir, User: cfg.User, Exe: exe}
 	if h.OrchestratorDir == "" {
 		h.OrchestratorDir = h.DefaultOrchestratorDir()
 	}

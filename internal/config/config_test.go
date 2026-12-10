@@ -10,8 +10,8 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	got, err := Parse("# mine\n\ntheme = revdiff\nhome = ~/.claude-work\nsocket = ov2\nclaude = /opt/claude\nissues = ~/bin/issues\n")
-	want := Values{Home: "~/.claude-work", Theme: "revdiff", Socket: "ov2", Claude: "/opt/claude", Issues: "~/bin/issues"}
+	got, err := Parse("# mine\n\ntheme = revdiff\nhome = ~/.claude-work\nsocket = ov2\nclaude = /opt/claude\nissues = ~/bin/issues\norchestrator_dir = ~/orch\n")
+	want := Values{Home: "~/.claude-work", Theme: "revdiff", Socket: "ov2", Claude: "/opt/claude", Issues: "~/bin/issues", OrchestratorDir: "~/orch"}
 	if err != nil || got != want {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
@@ -69,6 +69,28 @@ func TestResolveMakesPathsAbsolute(t *testing.T) {
 		got, err := Resolve("/d", c.flags, c.file, "/u", "/w")
 		if err != nil || got.Theme != c.theme || got.Claude != c.claude {
 			t.Errorf("%+v over %+v: theme %q, claude %q, %v; want %q, %q", c.flags, c.file, got.Theme, got.Claude, err, c.theme, c.claude)
+		}
+	}
+}
+
+// The orchestrator directory is a path even without a slash in it: a
+// flag's relative one is from the working directory, the file's from the
+// config directory, and the flag wins. Unset stays unset for the fleet
+// package's default.
+func TestResolveOrchestratorDir(t *testing.T) {
+	for _, c := range []struct {
+		flag, file, want string
+	}{
+		{"", "", ""},
+		{"orch", "", "/w/orch"},
+		{"", "orch", "/d/orch"},
+		{"", "~/state/orch", "/u/state/orch"},
+		{"/x/orch", "/y/orch", "/x/orch"},
+		{"a/b", "/y/orch", "/w/a/b"},
+	} {
+		got, err := Resolve("/d", Values{OrchestratorDir: c.flag}, Values{OrchestratorDir: c.file}, "/u", "/w")
+		if err != nil || got.OrchestratorDir != c.want {
+			t.Errorf("flag %q, file %q: %q, %v; want %q", c.flag, c.file, got.OrchestratorDir, err, c.want)
 		}
 	}
 }

@@ -150,8 +150,10 @@ func (h Home) Threads(since time.Time) []Thread {
 		if err != nil || !info.ModTime().After(since) {
 			continue
 		}
-		// The orchestrator reports on the fleet. Its own ticks are not news.
-		if th, err := readThread(f, since); err == nil && len(th.Turns) > 0 && th.Cwd != h.OrchestratorDir {
+		// The orchestrator reports on the fleet. Its own ticks are not news,
+		// nor are those it made where it ran before its default moved.
+		if th, err := readThread(f, since); err == nil && len(th.Turns) > 0 &&
+			th.Cwd != h.OrchestratorDir && th.Cwd != h.legacyOrchestratorDir() {
 			out = append(out, th)
 		}
 	}

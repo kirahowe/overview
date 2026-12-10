@@ -120,6 +120,12 @@ red. `ensure` restarts a silent orchestrator that is idle. One that is not
 publishing it leaves alone and logs, since a restart does not make a
 digest land and each one costs a first tick.
 
+An orchestrator running somewhere other than its directory, as one started
+before the default moved out of the config directory, is moved there by
+`ensure` once it is idle. Claude Code keeps a conversation under the
+directory it was held in, so the moved one starts a new conversation
+rather than resuming from elsewhere. The old directory is left as it was.
+
 Claude Code goes on listing a background session whose process has gone,
 as after a restart of the machine. overview does not count that as the
 orchestrator: the footer says it is off, and `ensure` resumes its
@@ -636,7 +642,8 @@ overview takes its settings from flags and from one file,
 `~/.config/overview/config`, and reads them once when it starts. `--config
 <dir>` uses another directory in place of `~/.config/overview`, for the
 file, the themes and `tmux.conf` alike. The file holds `key = value` lines
-for `home`, `theme`, `socket`, `claude` and `issues`, each taking what its flag takes.
+for `home`, `theme`, `socket`, `claude`, `issues` and `orchestrator_dir`,
+each taking what its flag takes.
 Lines starting with `#` are comments, and a comment cannot follow a value on
 the same line:
 
@@ -659,10 +666,17 @@ tmux has. `--issues` and `issues =` pick the `issues` CLI the same way, by
 default `issues` on your PATH. It is optional: if there is no `issues` on
 your PATH, nothing is wrong and overview works as before. One you name
 with `--issues` or `issues =` that cannot be run stops overview as it
-starts. The orchestrator runs in `overview/orchestrator` under the config
-directory, and each start writes the instructions built into overview
-there as `AGENTS.md`. `--orchestrator-dir` runs it in a directory of your
-own instead, which has to hold its own `AGENTS.md`.
+starts. The orchestrator runs in
+`~/.local/state/overview/<home>/orchestrator`, and each start writes the
+instructions built into overview there as `AGENTS.md`. `<home>` is the
+name the header shows, `work` for `~/.claude-work`, or `.claude` for
+`~/.claude`; any other config directory is named by its whole path,
+escaped. It is not under the config directory, because Claude Code does
+not let a session in `dontAsk` mode write there, and the orchestrator
+could not save its draft. `--orchestrator-dir` or `orchestrator_dir =`
+runs it in a directory of your own instead, which has to hold its own
+`AGENTS.md`. A relative one is from the current directory in the flag and
+from the config directory in the file, with or without a `/` in it.
 
 The list itself runs as `overview view`, which overview starts in its tmux
 with every setting given as a flag, resolved, including the path of the

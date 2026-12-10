@@ -169,6 +169,7 @@ func TestPublishMovesTheCursorToTheExtractNotPastIt(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "sess5678.jsonl"), []byte(line), 0o644)
 	}
 	write("orch", "/p/orchestrator")
+	write("old-orch", home.legacyOrchestratorDir())
 	if _, _, quiet, _ := home.Activity(); !quiet {
 		t.Fatal("the orchestrator's own transcript counted as activity")
 	}
@@ -217,7 +218,8 @@ func TestOrchestratorCommandLine(t *testing.T) {
 	}
 	joined := strings.Join(args, " ")
 	for _, want := range []string{"--bg", "--name overview-orchestrator", "--permission-mode dontAsk",
-		`"Bash(/b/overview activity --home /h/.claude-kira)"`, `"Bash(/b/overview publish --home /h/.claude-kira digest.md)"`,
+		`"Bash(/b/overview activity --home /h/.claude-kira --orchestrator-dir /p/orchestrator)"`,
+		`"Bash(/b/overview publish --home /h/.claude-kira --orchestrator-dir /p/orchestrator digest.md)"`,
 		`"Read(//h/.claude-kira/projects/**)"`, "`7 * * * *`", `"Edit(//p/orchestrator/digest.md)"`,
 		// Without this Claude Code moves the session into a worktree
 		// before its first write, and the draft never reaches publish.
@@ -238,9 +240,9 @@ func TestOrchestratorCommandLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		prompt := args[len(args)-1]
-		for _, want := range []string{"`/b/overview activity --home /h/.claude-kira --config '/c/my config'`",
-			"`/b/overview publish --home /h/.claude-kira --config '/c/my config' digest.md`",
-			"`/b/overview sessions --home /h/.claude-kira --config '/c/my config'`"} {
+		for _, want := range []string{"`/b/overview activity --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator`",
+			"`/b/overview publish --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator digest.md`",
+			"`/b/overview sessions --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator`"} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("resume %q: the prompt lacks %s:\n%s", resume, want, prompt)
 			}
@@ -341,33 +343,49 @@ func TestASessionWithNoProcessIsNoOrchestrator(t *testing.T) {
 // says and records what it is asked to do.
 func TestEnsureOrchestrator(t *testing.T) {
 	const (
-		dead  = `{"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","state":"blocked"}`
-		idle  = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"idle","state":"idle"}`
-		busy  = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"busy","state":"working"}`
-		hour  = time.Hour
-		fresh = 10 * time.Minute
+		dead   = `{"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","state":"blocked"}`
+		idle   = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"idle","state":"idle"}`
+		busy   = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"busy","state":"working"}`
+		idleIn = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"idle","state":"blocked","cwd":"/old/orchestrator"}`
+		busyIn = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"busy","state":"working","cwd":"/old/orchestrator"}`
+		hour   = time.Hour
+		fresh  = 10 * time.Minute
+	)
+	const (
+		none   = ""
+		resume = "--bg --resume old-1"
+		anew   = "--bg --name"
 	)
 	for _, c := range []struct {
-		name            string
-		listing         string
-		known           bool
-		looked, digest  time.Duration // how long ago, 0 for never
-		want            string        // what ensure says, by its start
-		stops, restarts bool
+		name           string
+		listing        string
+		known          bool
+		ranIn          string        // the directory the record names, "" for one from before it named any
+		looked, digest time.Duration // how long ago, 0 for never
+		want           string        // what ensure says, by its start
+		stops          bool
+		launch         string
 	}{
-		{"never started", `[]`, false, 0, 0, "not set up", false, false},
+		{"never started", `[]`, false, "", 0, 0, "not set up", false, none},
 		// stop took its record away: a session of that name with no
 		// process is not one to adopt.
-		{"stood down, a dead session listed", "[" + dead + "]", false, 0, 0, "not set up", false, false},
-		{"started by hand before the record", "[" + idle + "]", false, fresh, fresh, "adopted", false, false},
-		{"in time", "[" + idle + "]", true, fresh, fresh, "ok", false, false},
-		{"exited", `[]`, true, 3 * hour, 3 * hour, "restarted: it was not running", false, true},
+		{"stood down, a dead session listed", "[" + dead + "]", false, "", 0, 0, "not set up", false, none},
+		{"started by hand before the record", "[" + idle + "]", false, "", fresh, fresh, "adopted", false, none},
+		{"in time", "[" + idle + "]", true, "orch", fresh, fresh, "ok", false, none},
+		{"exited", `[]`, true, "orch", 3 * hour, 3 * hour, "restarted: it was not running", false, resume},
 		// claude cannot stop a session with no process, and its refusal
 		// must not end the run before the restart.
-		{"its process gone", "[" + dead + "]", true, 3 * hour, 3 * hour, "restarted: it was not running", false, true},
-		{"silent and idle", "[" + idle + "]", true, 3 * hour, 3 * hour, "restarted: it had not looked", true, true},
-		{"silent and busy", "[" + busy + "]", true, 3 * hour, 3 * hour, "overdue but busy", false, false},
-		{"ticking, publishing nothing", "[" + idle + "]", true, fresh, 3 * hour, "ticking, but no tick has finished since", false, false},
+		{"its process gone", "[" + dead + "]", true, "orch", 3 * hour, 3 * hour, "restarted: it was not running", false, resume},
+		{"silent and idle", "[" + idle + "]", true, "orch", 3 * hour, 3 * hour, "restarted: it had not looked", true, resume},
+		{"silent and busy", "[" + busy + "]", true, "orch", 3 * hour, 3 * hour, "overdue but busy", false, none},
+		{"ticking, publishing nothing", "[" + idle + "]", true, "orch", fresh, 3 * hour, "ticking, but no tick has finished since", false, none},
+		// A conversation is resumed only where it was held, so one that
+		// ran in the old default directory starts anew in the new one.
+		{"exited, in the old default", `[]`, true, "", 3 * hour, 3 * hour, "restarted in ", false, anew},
+		{"exited, elsewhere", `[]`, true, "/old/orchestrator", 3 * hour, 3 * hour, "restarted in ", false, anew},
+		// A healthy one in another directory moves, but not mid-tick.
+		{"running elsewhere, idle", "[" + idleIn + "]", true, "", fresh, 3 * hour, "moved: restarted in ", true, anew},
+		{"running elsewhere, busy", "[" + busyIn + "]", true, "", fresh, fresh, "running in /old/orchestrator, to move", false, none},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -384,7 +402,11 @@ func TestEnsureOrchestrator(t *testing.T) {
 			home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, OrchestratorDir: orch, Exe: "/b/overview"}
 			now := time.Now()
 			if c.known {
-				home.saveOrchestratorState(orchestratorState{SessionID: "old-1", Every: hour, Model: "sonnet", StartedAt: now.Add(-48 * hour)})
+				ranIn := c.ranIn
+				if ranIn == "orch" {
+					ranIn = orch
+				}
+				home.saveOrchestratorState(orchestratorState{SessionID: "old-1", Dir: ranIn, Every: hour, Model: "sonnet", StartedAt: now.Add(-48 * hour)})
 			}
 			if c.looked > 0 {
 				writeTime(home.heartbeatFile(), now.Add(-c.looked))
@@ -401,8 +423,13 @@ func TestEnsureOrchestrator(t *testing.T) {
 			if got := strings.Contains(calls, "stop old"); got != c.stops {
 				t.Errorf("stopped %v, want %v:\n%s", got, c.stops, calls)
 			}
-			if got := strings.Contains(calls, "--bg --resume old-1"); got != c.restarts {
-				t.Errorf("restarted %v, want %v:\n%s", got, c.restarts, calls)
+			for _, l := range []string{resume, anew} {
+				if got := strings.Contains(calls, l); got != (l == c.launch) {
+					t.Errorf("launched with %q: %v, want %v:\n%s", l, got, l == c.launch, calls)
+				}
+			}
+			if st, _ := home.orchestratorState(); c.launch != none && st.Dir != orch {
+				t.Errorf("the record says it runs in %q, want %q", st.Dir, orch)
 			}
 		})
 	}
@@ -561,7 +588,7 @@ func TestLaunchWritesTheBuiltInInstructionsToTheDefaultDir(t *testing.T) {
 	if err := os.WriteFile(fake, []byte(fmt.Sprintf("#!/bin/sh\npwd -P > %q\n", cwd)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, Exe: "/b/overview"}
+	home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, Exe: "/b/overview", User: dir}
 	home.OrchestratorDir = home.DefaultOrchestratorDir()
 	if _, err := home.launch(orchestratorState{Every: time.Hour, Model: "sonnet"}, "s-1"); err != nil {
 		t.Fatal(err)
@@ -630,6 +657,21 @@ func TestFactsSayWhetherTheTitleIsTheOwnersName(t *testing.T) {
 		f, ok := NewTranscripts().Facts(path)
 		if !ok || f.Named != (name == "named") {
 			t.Errorf("%s: facts %+v", name, f)
+		}
+	}
+}
+
+// The orchestrator's default directory is under the user's state, outside
+// the config directory, and named after the home as the header names it.
+func TestDefaultOrchestratorDir(t *testing.T) {
+	for dir, want := range map[string]string{
+		"/u/.claude-kira": "/u/.local/state/overview/kira/orchestrator",
+		"/u/.claude":      "/u/.local/state/overview/.claude/orchestrator",
+		"/srv/claude":     "/u/.local/state/overview/.%2Fsrv%2Fclaude/orchestrator",
+		"/u/.claude-.x":   "/u/.local/state/overview/.%2Fu%2F.claude-.x/orchestrator",
+	} {
+		if got := (Home{Dir: dir, User: "/u"}).DefaultOrchestratorDir(); got != want {
+			t.Errorf("%s: %s, want %s", dir, got, want)
 		}
 	}
 }

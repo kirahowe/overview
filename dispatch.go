@@ -38,7 +38,6 @@ type cli struct {
 	session    string
 	cwd        string
 	configDir  string
-	orchDir    string
 	every      time.Duration
 	model      string
 }
@@ -72,7 +71,7 @@ func parseCLI(args []string) (cli, error) {
 	fs.StringVar(&c.session, "session", "", "")
 	fs.StringVar(&c.cwd, "cwd", "", "")
 	fs.StringVar(&c.configDir, "config", "", "")
-	fs.StringVar(&c.orchDir, "orchestrator-dir", "", "")
+	fs.StringVar(&c.flags.OrchestratorDir, "orchestrator-dir", "", "")
 	fs.DurationVar(&c.every, "every", time.Hour, "")
 	fs.StringVar(&c.model, "model", "sonnet", "")
 	// Flags may come before or after a positional argument such as "start".

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,9 +18,48 @@ import (
 const OrchestratorName = "overview-orchestrator"
 
 // DefaultOrchestratorDir is the directory the orchestrator session runs in
-// unless --orchestrator-dir says otherwise, one for each config directory.
-// Each start writes the instructions built into overview to its AGENTS.md.
-func (h Home) DefaultOrchestratorDir() string { return filepath.Join(h.dataDir(), "orchestrator") }
+// unless --orchestrator-dir or the config file says otherwise, one for each
+// config directory. Each start writes the instructions built into overview
+// to its AGENTS.md. It is outside the config directory because Claude Code
+// protects that directory: a session in dontAsk mode may not write there,
+// whatever its permissions allow, so the draft digest could never be saved.
+func (h Home) DefaultOrchestratorDir() string {
+	return filepath.Join(h.User, ".local", "state", "overview", h.stateName(), "orchestrator")
+}
+
+// legacyOrchestratorDir is where the orchestrator ran by default before it
+// moved out of the config directory. Nothing is written there any more,
+// but a session started there may still be running, or be resumed.
+func (h Home) legacyOrchestratorDir() string { return filepath.Join(h.dataDir(), "orchestrator") }
+
+// stateName names this home's directory under overview's state, so that no
+// two config directories share one. ~/.claude-<name> is <name>, as the view's
+// header names it, and ~/.claude is ".claude". Any other config directory is
+// its whole path, escaped into one name and led by a dot: a name of the
+// first kind never starts with a dot, and ".claude" has no escaped slash in
+// it, so the three kinds never meet.
+func (h Home) stateName() string {
+	if h.User != "" && filepath.Dir(h.Dir) == filepath.Clean(h.User) {
+		base := filepath.Base(h.Dir)
+		if n, ok := strings.CutPrefix(base, ".claude-"); ok && n != "" && !strings.HasPrefix(n, ".") {
+			return n
+		}
+		if base == ".claude" {
+			return base
+		}
+	}
+	return "." + url.PathEscape(h.Dir)
+}
+
+// sameDir reports whether a and b are one directory, through any symlinks.
+func sameDir(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
 
 // Orchestrator returns the running orchestrator session, if there is one.
 func (h Home) Orchestrator() (Live, bool, error) {
@@ -51,7 +91,10 @@ func orchestratorOf(live []Live) (Live, bool) {
 // silent orchestrator from a healthy one, and bring back the same
 // conversation.
 type orchestratorState struct {
-	SessionID string        `json:"session_id"`
+	SessionID string `json:"session_id"`
+	// Dir is the directory the session runs in. A record from before
+	// overview kept it means the legacy default.
+	Dir       string        `json:"dir,omitempty"`
 	Every     time.Duration `json:"every"`
 	Model     string        `json:"model"`
 	StartedAt time.Time     `json:"started_at"`
@@ -162,7 +205,9 @@ func cronFor(every time.Duration) (string, error) {
 
 // overviewCmd is the shell command line that runs overview's sub command
 // against this home, with the config directory when it is not the
-// default, and then args.
+// default, and then args. It names the orchestrator's directory, so that
+// the activity extract leaves out the orchestrator's own transcript
+// whatever the config file the command reads says.
 func (h Home) overviewCmd(sub string, args ...string) string {
 	exe := h.Exe
 	if exe == "" {
@@ -172,6 +217,7 @@ func (h Home) overviewCmd(sub string, args ...string) string {
 	if h.ConfigDir != "" {
 		words = append(words, "--config", h.ConfigDir)
 	}
+	words = append(words, "--orchestrator-dir", h.OrchestratorDir)
 	words = append(words, args...)
 	for i, w := range words {
 		words[i] = shellQuote(w)
@@ -258,7 +304,7 @@ func (h Home) launch(st orchestratorState, resume string) (string, error) {
 	}
 	// The listing is the only place the new session's id shows up, and it
 	// can take a moment to appear there.
-	st.StartedAt, st.SessionID = time.Now(), resume
+	st.StartedAt, st.SessionID, st.Dir = time.Now(), resume, dir
 	for i := 0; i < 20 && resume == ""; i++ {
 		if l, running, _ := h.Orchestrator(); running {
 			st.SessionID = l.SessionID
@@ -287,38 +333,64 @@ func (h Home) StartOrchestrator(every time.Duration, model string) (string, erro
 // and stop makes it stand down. One that ticks and publishes nothing it
 // leaves alone and says so: a restart would not make a digest land, and
 // each one costs a first tick.
+//
+// One that runs in another directory than this home's orchestrator
+// directory, as after the default moved, it moves there once it is idle.
+// Claude Code keeps a conversation under the directory it was held in, and
+// a resume from elsewhere is not one overview relies on, so the moved
+// orchestrator starts a new one.
 func (h Home) EnsureOrchestrator(every time.Duration, model string) (string, error) {
 	hl, err := h.OrchestratorHealth()
 	if err != nil {
 		return "", err
 	}
 	st, known := h.orchestratorState()
+	moved := hl.Running && hl.Live.Cwd != "" && !sameDir(hl.Live.Cwd, h.OrchestratorDir)
 	switch {
 	case !known && !hl.Running:
 		return "not set up: run overview orchestrator start", nil
 	case !known:
 		// Started before this record existed. Adopt it as it is.
-		st = orchestratorState{SessionID: hl.Live.SessionID, Every: every, Model: model,
+		st = orchestratorState{SessionID: hl.Live.SessionID, Dir: hl.Live.Cwd, Every: every, Model: model,
 			StartedAt: time.UnixMilli(hl.Live.StartedAt)}
 		return "adopted the running orchestrator", h.saveOrchestratorState(st)
+	case moved && hl.Live.Status != "idle":
+		return "running in " + hl.Live.Cwd + ", to move to " + h.OrchestratorDir + " once it is idle", nil
+	case moved:
 	case hl.Running && hl.Behind:
 		return "ticking, but no tick has finished since " + stamp(hl.LastDigest), nil
 	case hl.Running && !hl.Stale:
 		return "ok", nil
 	case hl.Running && hl.Live.Status != "idle":
 		return "overdue but busy, left alone", nil
-	case hl.Running:
+	}
+	if hl.Running {
 		if err := h.stopSession(hl.Live); err != nil {
 			return "", err
 		}
 	}
-	if _, err := h.launch(st, st.SessionID); err != nil {
+	ranIn := st.Dir
+	if ranIn == "" {
+		ranIn = h.legacyOrchestratorDir()
+	}
+	resume := st.SessionID
+	if moved || !sameDir(ranIn, h.OrchestratorDir) {
+		resume = ""
+	}
+	if _, err := h.launch(st, resume); err != nil {
 		return "", err
 	}
+	why := "it was not running"
 	if hl.Running {
-		return "restarted: it had not looked at the fleet since " + stamp(hl.LastCheck), nil
+		why = "it had not looked at the fleet since " + stamp(hl.LastCheck)
 	}
-	return "restarted: it was not running", nil
+	switch {
+	case moved:
+		return "moved: restarted in " + h.OrchestratorDir + " as a new conversation", nil
+	case resume == "":
+		return "restarted in " + h.OrchestratorDir + " as a new conversation: " + why, nil
+	}
+	return "restarted: " + why, nil
 }
 
 // stamp is a moment as the orchestrator's commands print it, "never" for

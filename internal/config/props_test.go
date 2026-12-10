@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,7 +19,8 @@ func drawValues(t *rapid.T, label string) Values {
 		}
 		return ""
 	}
-	return Values{Home: maybe("home"), Theme: maybe("theme"), Socket: maybe("socket"), Claude: maybe("claude"), Issues: maybe("issues")}
+	return Values{Home: maybe("home"), Theme: maybe("theme"), Socket: maybe("socket"), Claude: maybe("claude"), Issues: maybe("issues"),
+		OrchestratorDir: maybe("orchestrator_dir")}
 }
 
 // Whatever order, spacing and comments a file uses, Parse reads back the
@@ -51,6 +53,8 @@ var fields = map[string]func(Config) string{
 	"socket": func(c Config) string { return c.Socket },
 	"claude": func(c Config) string { return c.Claude },
 	"issues": func(c Config) string { return c.Issues },
+
+	"orchestrator_dir": func(c Config) string { return c.OrchestratorDir },
 }
 
 // resolve is Resolve with a socket never given as a path, which it refuses.
@@ -86,7 +90,7 @@ func TestPropAFlagFixesItsSetting(t *testing.T) {
 func TestPropEachSettingStandsAlone(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		flags, file := drawConfigValues(t, "flag"), drawConfigValues(t, "file")
-		name := rapid.SampledFrom([]string{"home", "theme", "socket", "claude", "issues"}).Draw(t, "changed")
+		name := rapid.SampledFrom([]string{"home", "theme", "socket", "claude", "issues", "orchestrator_dir"}).Draw(t, "changed")
 		flags2, file2 := flags, file
 		otherFlags, otherFile := drawConfigValues(t, "other flag"), drawConfigValues(t, "other file")
 		*keys[name](&flags2), *keys[name](&file2) = *keys[name](&otherFlags), *keys[name](&otherFile)
@@ -95,6 +99,17 @@ func TestPropEachSettingStandsAlone(t *testing.T) {
 			if n != name && get(a) != get(b) {
 				t.Fatalf("changing %s changed %s: %q to %q", name, n, get(a), get(b))
 			}
+		}
+	})
+}
+
+// An orchestrator directory, once resolved, is absolute or unset, so the
+// processes overview starts all mean the same directory by it.
+func TestPropOrchestratorDirIsAbsolute(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		c := resolve(t, drawConfigValues(t, "flag"), drawConfigValues(t, "file"))
+		if c.OrchestratorDir != "" && !filepath.IsAbs(c.OrchestratorDir) {
+			t.Fatalf("orchestrator dir %q is relative", c.OrchestratorDir)
 		}
 	})
 }
