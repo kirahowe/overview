@@ -344,7 +344,8 @@ func TestASessionWithNoProcessIsNoOrchestrator(t *testing.T) {
 }
 
 // The watchdog's decisions, against a claude that lists what the case
-// says and records what it is asked to do.
+// says, records what it is asked to do, and lists what a stop or a launch
+// leaves running.
 func TestEnsureOrchestrator(t *testing.T) {
 	const (
 		dead   = `{"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","state":"blocked"}`
@@ -352,52 +353,86 @@ func TestEnsureOrchestrator(t *testing.T) {
 		busy   = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"busy","state":"working"}`
 		idleIn = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"idle","state":"blocked","cwd":"/old/orchestrator"}`
 		busyIn = `{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"busy","state":"working","cwd":"/old/orchestrator"}`
-		hour   = time.Hour
-		fresh  = 10 * time.Minute
+		// What a launch leaves listed: a session with an id of its own,
+		// as a resume can come back with, beside the stopped one.
+		launched = `[` + dead + `,{"pid":9,"id":"new","kind":"background","startedAt":2,"sessionId":"new-2","name":"overview-orchestrator","status":"busy","state":"working"}]`
+		hour     = time.Hour
+		fresh    = 10 * time.Minute
 	)
 	const (
 		none   = ""
 		resume = "--bg --resume old-1"
 		anew   = "--bg --name"
 	)
+	fastPolls(t)
 	for _, c := range []struct {
 		name           string
 		listing        string
 		known          bool
 		ranIn          string        // the directory the record names, "" for one from before it named any
 		looked, digest time.Duration // how long ago, 0 for never
-		want           string        // what ensure says, by its start
+		want           string        // what ensure says, or its error, by its start
 		stops          bool
 		launch         string
+		// stopRefused makes claude stop fail, and stopLeaves is what the
+		// listing shows after a stop that succeeds, by default the
+		// session with no process.
+		stopRefused bool
+		stopLeaves  string
 	}{
-		{"never started", `[]`, false, "", 0, 0, "not set up", false, none},
+		{name: "never started", listing: `[]`, want: "not set up"},
 		// stop took its record away: a session of that name with no
 		// process is not one to adopt.
-		{"stood down, a dead session listed", "[" + dead + "]", false, "", 0, 0, "not set up", false, none},
-		{"started by hand before the record", "[" + idle + "]", false, "", fresh, fresh, "adopted", false, none},
-		{"in time", "[" + idle + "]", true, "orch", fresh, fresh, "ok", false, none},
-		{"exited", `[]`, true, "orch", 3 * hour, 3 * hour, "restarted: it was not running", false, resume},
-		// claude cannot stop a session with no process, and its refusal
-		// must not end the run before the restart.
-		{"its process gone", "[" + dead + "]", true, "orch", 3 * hour, 3 * hour, "restarted: it was not running", false, resume},
-		{"silent and idle", "[" + idle + "]", true, "orch", 3 * hour, 3 * hour, "restarted: it had not looked", true, resume},
-		{"silent and busy", "[" + busy + "]", true, "orch", 3 * hour, 3 * hour, "overdue but busy", false, none},
-		{"ticking, publishing nothing", "[" + idle + "]", true, "orch", fresh, 3 * hour, "ticking, but no tick has finished since", false, none},
+		{name: "stood down, a dead session listed", listing: "[" + dead + "]", want: "not set up"},
+		{name: "started by hand before the record", listing: "[" + idle + "]", looked: fresh, digest: fresh, want: "adopted"},
+		{name: "in time", listing: "[" + idle + "]", known: true, ranIn: "orch", looked: fresh, digest: fresh, want: "ok"},
+		{name: "exited", listing: `[]`, known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "restarted: it was not running", launch: resume},
+		// A session with no process is not stopped: there is nothing to
+		// stop, and claude refuses.
+		{name: "its process gone", listing: "[" + dead + "]", known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "restarted: it was not running", launch: resume},
+		{name: "silent and idle", listing: "[" + idle + "]", known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "restarted: it had not looked", stops: true, launch: resume},
+		{name: "silent and busy", listing: "[" + busy + "]", known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "overdue but busy"},
+		{name: "ticking, publishing nothing", listing: "[" + idle + "]", known: true, ranIn: "orch", looked: fresh, digest: 3 * hour,
+			want: "ticking, but no tick has finished since"},
+		// Resuming a session that is still running forks it, so one that
+		// will not stop is not resumed, and the run fails saying why.
+		{name: "stop refused", listing: "[" + idle + "]", known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "could not stop old-1 to restart it: claude stop old: no such session", stops: true, stopRefused: true},
+		{name: "stopped and still running", listing: "[" + idle + "]", known: true, ranIn: "orch", looked: 3 * hour, digest: 3 * hour,
+			want: "could not stop old-1 to restart it: claude stop old returned, and the session is still running", stops: true,
+			stopLeaves: "[" + idle + "]"},
 		// A conversation is resumed only where it was held, so one that
 		// ran in the old default directory starts anew in the new one.
-		{"exited, in the old default", `[]`, true, "", 3 * hour, 3 * hour, "restarted in ", false, anew},
-		{"exited, elsewhere", `[]`, true, "/old/orchestrator", 3 * hour, 3 * hour, "restarted in ", false, anew},
+		{name: "exited, in the old default", listing: `[]`, known: true, looked: 3 * hour, digest: 3 * hour,
+			want: "restarted in ", launch: anew},
+		{name: "exited, elsewhere", listing: `[]`, known: true, ranIn: "/old/orchestrator", looked: 3 * hour, digest: 3 * hour,
+			want: "restarted in ", launch: anew},
 		// A healthy one in another directory moves, but not mid-tick.
-		{"running elsewhere, idle", "[" + idleIn + "]", true, "", fresh, 3 * hour, "moved: restarted in ", true, anew},
-		{"running elsewhere, busy", "[" + busyIn + "]", true, "", fresh, fresh, "running in /old/orchestrator, to move", false, none},
+		{name: "running elsewhere, idle", listing: "[" + idleIn + "]", known: true, looked: fresh, digest: 3 * hour,
+			want: "moved: restarted in ", stops: true, launch: anew},
+		{name: "running elsewhere, busy", listing: "[" + busyIn + "]", known: true, looked: fresh, digest: fresh,
+			want: "running in /old/orchestrator, to move"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
 			log, orch := filepath.Join(dir, "log"), filepath.Join(dir, "orchestrator")
+			listing, afterStop, afterLaunch := filepath.Join(dir, "listing.json"), filepath.Join(dir, "stopped.json"), filepath.Join(dir, "launched.json")
+			stop := fmt.Sprintf("cp %q %q", afterStop, listing)
+			if c.stopRefused {
+				stop = "echo 'no such session' >&2; exit 1"
+			}
+			if c.stopLeaves == "" {
+				c.stopLeaves = "[" + dead + "]"
+			}
 			fake := filepath.Join(dir, "claude")
-			script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> %q\ncase \"$1\" in\nagents) cat %q;;\nstop) if grep -q '\"pid\"' %q; then exit 0; fi; echo \"couldn't confirm it was stopped\" >&2; exit 1;;\n*) echo backgrounded;;\nesac\n",
-				log, filepath.Join(dir, "listing.json"), filepath.Join(dir, "listing.json"))
-			for path, text := range map[string]string{fake: script, filepath.Join(dir, "listing.json"): c.listing, filepath.Join(orch, "AGENTS.md"): "x"} {
+			script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> %q\ncase \"$1\" in\nagents) cat %q;;\nstop) %s;;\n*) cp %q %q; echo backgrounded;;\nesac\n",
+				log, listing, stop, afterLaunch, listing)
+			for path, text := range map[string]string{fake: script, listing: c.listing, afterStop: c.stopLeaves, afterLaunch: launched,
+				filepath.Join(orch, "AGENTS.md"): "x"} {
 				os.MkdirAll(filepath.Dir(path), 0o755)
 				if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
 					t.Fatal(err)
@@ -419,8 +454,11 @@ func TestEnsureOrchestrator(t *testing.T) {
 				home.saveCursor(now.Add(-c.digest))
 			}
 			out, err := home.EnsureOrchestrator(hour, "sonnet")
-			if err != nil || !strings.HasPrefix(out, c.want) {
-				t.Fatalf("ensure said %q, %v, want %q", out, err, c.want)
+			if err != nil {
+				out = err.Error()
+			}
+			if !strings.HasPrefix(out, c.want) {
+				t.Fatalf("ensure said %q, want %q", out, c.want)
 			}
 			b, _ := os.ReadFile(log)
 			calls := string(b)
@@ -432,10 +470,36 @@ func TestEnsureOrchestrator(t *testing.T) {
 					t.Errorf("launched with %q: %v, want %v:\n%s", l, got, l == c.launch, calls)
 				}
 			}
-			if st, _ := home.orchestratorState(); c.launch != none && st.Dir != orch {
-				t.Errorf("the record says it runs in %q, want %q", st.Dir, orch)
+			st, _ := home.orchestratorState()
+			if c.launch != none {
+				// The listing names the session a launch left running,
+				// whatever id it was given.
+				if st.Dir != orch || st.SessionID != "new-2" || st.Trouble != "" {
+					t.Errorf("the record after a launch is %+v, want new-2 in %s", st, orch)
+				}
+			}
+			if h := home.health(nil, now); (err != nil) != (h.Trouble != "") || (err != nil && h.Trouble != out) {
+				t.Errorf("ensure failed with %v, and health reports %q", err, h.Trouble)
 			}
 		})
+	}
+}
+
+// A run that gets through, or finds the session healthy, clears the
+// trouble an earlier one reported.
+func TestEnsureClearsEarlierTrouble(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "claude")
+	idle := `[{"pid":7,"id":"old","kind":"background","startedAt":1,"sessionId":"old-1","name":"overview-orchestrator","status":"idle"}]`
+	os.WriteFile(fake, []byte("#!/bin/sh\necho '"+idle+"'\n"), 0o755)
+	home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, OrchestratorDir: filepath.Join(dir, "orch")}
+	home.saveOrchestratorState(orchestratorState{SessionID: "old-1", Dir: home.OrchestratorDir, Every: time.Hour, StartedAt: time.Now(),
+		Trouble: "could not stop old-1"})
+	if out, err := home.EnsureOrchestrator(time.Hour, "sonnet"); err != nil || out != "ok" {
+		t.Fatalf("ensure said %q, %v", out, err)
+	}
+	if h := home.health(nil, time.Now()); h.Trouble != "" {
+		t.Fatalf("the trouble outlived a healthy run: %q", h.Trouble)
 	}
 }
 
@@ -589,7 +653,8 @@ func TestRunDigestTurnsHooksOff(t *testing.T) {
 func TestLaunchWritesTheBuiltInInstructionsToTheDefaultDir(t *testing.T) {
 	dir := t.TempDir()
 	cwd, fake := filepath.Join(dir, "cwd"), filepath.Join(dir, "claude")
-	if err := os.WriteFile(fake, []byte(fmt.Sprintf("#!/bin/sh\npwd -P > %q\n", cwd)), 0o755); err != nil {
+	fastPolls(t)
+	if err := os.WriteFile(fake, []byte(fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = agents ]; then echo '[]'; else pwd -P > %q; fi\n", cwd)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	home := Home{Dir: filepath.Join(dir, "home"), Claude: fake, Exe: "/b/overview", User: dir}
@@ -678,4 +743,12 @@ func TestDefaultOrchestratorDir(t *testing.T) {
 			t.Errorf("%s: %s, want %s", dir, got, want)
 		}
 	}
+}
+
+// fastPolls shortens the waits for the listing to show a session started
+// or stopped, for a test whose fake claude answers at once.
+func fastPolls(t *testing.T) {
+	poll, polls := orchestratorPoll, orchestratorPolls
+	orchestratorPoll, orchestratorPolls = time.Millisecond, 5
+	t.Cleanup(func() { orchestratorPoll, orchestratorPolls = poll, polls })
 }

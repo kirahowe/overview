@@ -98,6 +98,9 @@ type orchestratorState struct {
 	Every     time.Duration `json:"every"`
 	Model     string        `json:"model"`
 	StartedAt time.Time     `json:"started_at"`
+	// Trouble is why the last ensure could not restart the session, ""
+	// once one has, or once it found the session healthy.
+	Trouble string `json:"trouble,omitempty"`
 }
 
 func (h Home) orchestratorFile() string { return filepath.Join(h.dataDir(), "orchestrator.json") }
@@ -134,6 +137,9 @@ type Health struct {
 	Behind     bool
 	LastDigest time.Time
 	Live       Live
+	// Trouble is why the watchdog last failed to restart the session, as
+	// when it could not stop the old one and so would not resume it.
+	Trouble string
 }
 
 // staleSlack covers a tick that starts late or takes a while to finish.
@@ -143,10 +149,11 @@ func (h Home) health(live []Live, now time.Time) Health {
 	var out Health
 	out.Live, out.Running = orchestratorOf(live)
 	out.LastCheck, out.LastDigest = readTime(h.heartbeatFile()), h.LastDigestAt()
+	st, known := h.orchestratorState()
+	out.Trouble = st.Trouble
 	if !out.Running {
 		return out
 	}
-	st, known := h.orchestratorState()
 	if !known {
 		st.Every = time.Hour
 	}
@@ -308,17 +315,27 @@ func (h Home) launch(st orchestratorState, resume string) (string, error) {
 		return "", fmt.Errorf("%s", strings.TrimSpace(string(out)))
 	}
 	// The listing is the only place the new session's id shows up, and it
-	// can take a moment to appear there.
-	st.StartedAt, st.SessionID, st.Dir = time.Now(), resume, dir
-	for i := 0; i < 20 && resume == ""; i++ {
+	// can take a moment to appear there. A resume can come back under
+	// another id than the one it was given, as when Claude Code copies a
+	// conversation it finds still running, so the listing decides then too.
+	st.StartedAt, st.SessionID, st.Dir, st.Trouble = time.Now(), resume, dir, ""
+	for i := 0; i < orchestratorPolls; i++ {
 		if l, running, _ := h.Orchestrator(); running {
 			st.SessionID = l.SessionID
 			break
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(orchestratorPoll)
 	}
 	return strings.TrimSpace(string(out)), h.saveOrchestratorState(st)
 }
+
+// orchestratorPoll and orchestratorPolls are how often, and how many times,
+// overview looks at the listing for a session it started or stopped to show
+// there as started or stopped. Tests shorten the wait.
+var (
+	orchestratorPoll  = 500 * time.Millisecond
+	orchestratorPolls = 20
+)
 
 // StartOrchestrator launches the orchestrator unless one is already running,
 // and returns what Claude Code printed.
@@ -365,13 +382,24 @@ func (h Home) EnsureOrchestrator(every time.Duration, model string) (string, err
 	case hl.Running && hl.Behind:
 		return "ticking, but no tick has finished since " + stamp(hl.LastDigest), nil
 	case hl.Running && !hl.Stale:
+		if st.Trouble != "" {
+			st.Trouble = ""
+			return "ok", h.saveOrchestratorState(st)
+		}
 		return "ok", nil
 	case hl.Running && hl.Live.Status != "idle":
 		return "overdue but busy, left alone", nil
 	}
 	if hl.Running {
+		// Resuming a session that has not stopped would fork it, so a
+		// failure here ends the run, and status reports it until a later
+		// run gets through.
 		if err := h.stopSession(hl.Live); err != nil {
-			return "", err
+			st.Trouble = "could not stop " + hl.Live.SessionID + " to restart it: " + err.Error()
+			if serr := h.saveOrchestratorState(st); serr != nil {
+				return "", serr
+			}
+			return "", errors.New(st.Trouble)
 		}
 	}
 	ranIn := st.Dir
@@ -407,13 +435,38 @@ func stamp(t time.Time) string {
 	return t.Local().Format("Mon 2 Jan 15:04")
 }
 
+// stopSession stops l and waits for the listing to show it without a
+// process. claude stop can return before the session has gone, and a
+// resume of a session that is still running starts a copy of it beside
+// the original, so nothing is resumed until the listing agrees.
 func (h Home) stopSession(l Live) error {
-	// Claude Code's short id for a session is the first block of its id.
-	short, _, _ := strings.Cut(l.SessionID, "-")
-	if out, err := h.claude("stop", short).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s", strings.TrimSpace(string(out)))
+	short := l.ID
+	if short == "" {
+		// Claude Code's short id for a session is the first block of its id.
+		short, _, _ = strings.Cut(l.SessionID, "-")
 	}
-	return nil
+	if out, err := h.claude("stop", short).CombinedOutput(); err != nil {
+		return fmt.Errorf("claude stop %s: %s", short, strings.TrimSpace(string(out)))
+	}
+	for i := 0; i < orchestratorPolls; i++ {
+		live, err := h.Live()
+		if err == nil && !hasProcess(live, l.SessionID) {
+			return nil
+		}
+		time.Sleep(orchestratorPoll)
+	}
+	return fmt.Errorf("claude stop %s returned, and the session is still running after %v", short,
+		time.Duration(orchestratorPolls)*orchestratorPoll)
+}
+
+// hasProcess reports whether the listing shows the session with a process.
+func hasProcess(live []Live, sessionID string) bool {
+	for _, l := range live {
+		if l.SessionID == sessionID && (l.PID != 0 || l.Status != "") {
+			return true
+		}
+	}
+	return false
 }
 
 // StopOrchestrator stops the orchestrator session and tells the watchdog to

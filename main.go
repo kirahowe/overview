@@ -258,6 +258,9 @@ func orchestrator(home fleet.Home, rest []string, every time.Duration, model str
 		default:
 			fmt.Printf("running, %s, last looked at the fleet: %s\n", h.Live.Status, last)
 		}
+		if h.Trouble != "" {
+			fmt.Println("the last restart failed:", h.Trouble)
+		}
 		return nil
 	}
 	return fmt.Errorf("unknown orchestrator action %q", action)

@@ -122,6 +122,12 @@ red. `ensure` restarts a silent orchestrator that is idle. One that is not
 publishing it leaves alone and logs, since a restart does not make a
 digest land and each one costs a first tick.
 
+To restart a silent one, `ensure` stops it and waits until Claude Code
+lists it without a process before resuming its conversation, since
+resuming a session that is still running starts a second copy beside it.
+If the session does not stop, `ensure` resumes nothing and fails, and
+`status` says why until a later run gets through or finds it healthy.
+
 An orchestrator running somewhere other than its directory, as one started
 before the default moved out of the config directory, is moved there by
 `ensure` once it is idle. Claude Code keeps a conversation under the
