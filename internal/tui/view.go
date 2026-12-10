@@ -285,6 +285,9 @@ func (m model) taskPickLines() (lines []string, owners []int) {
 // wrapped to show all of it, with its status and its priority at the
 // right of the first line.
 func (m model) taskLines(r taskRow, selected bool) []string {
+	if m.taskPick.resume {
+		return m.pastLines(r.past, selected)
+	}
 	i := r.issue
 	status := dim
 	switch i.Status {
@@ -1351,9 +1354,9 @@ type hint struct{ key, label string }
 // entryHints are the keys that act on the selected entry, the most used
 // first, since the footer drops them from the end.
 func (m model) entryHints(e entry, ok bool) []hint {
-	c, t, help := hint{"c", "claude"}, hint{"t", "term"}, hint{"?", "help"}
+	c, t, r, help := hint{"c", "claude"}, hint{"t", "term"}, hint{"R", "resume"}, hint{"?", "help"}
 	if !ok {
-		return []hint{c, t, {"a", "add"}, help}
+		return []hint{c, t, {"a", "add"}, r, help}
 	}
 	// s goes after enter and before c in a project that tracks its tasks.
 	var s []hint
@@ -1363,15 +1366,15 @@ func (m model) entryHints(e entry, ok bool) []hint {
 	enter := m.enterHint(e)
 	switch e.kind {
 	case terminalEntry:
-		return slices.Concat(enter, s, []hint{c, t, {"x", "close"}, help})
+		return slices.Concat(enter, s, []hint{c, t, {"x", "close"}, r, help})
 	case groupEntry:
-		return slices.Concat(enter, s, []hint{c, t, help})
+		return slices.Concat(enter, s, []hint{c, t, r, help})
 	case projectEntry:
 		var x []hint
 		if e.pin() != "" {
 			x = []hint{{"x", "unpin"}}
 		}
-		return slices.Concat(enter, s, []hint{c, t}, x, []hint{{"a", "add"}, help})
+		return slices.Concat(enter, s, []hint{c, t}, x, []hint{{"a", "add"}, r, help})
 	}
 	hs := slices.Concat(enter, s, []hint{c, t, {"v", "review"}})
 	if e.sess.Background() {
@@ -1380,7 +1383,7 @@ func (m model) entryHints(e entry, ok bool) []hint {
 	if e.group != nil && e.alias == "" {
 		hs = append(hs, hint{"z", "fold"})
 	}
-	return append(hs, help)
+	return append(hs, r, help)
 }
 
 // enterHint is enter's hint for an entry, as enterOn decides what enter
@@ -1553,6 +1556,9 @@ func (m model) footer() string {
 	case m.pick.open:
 		f.mode = []part{{"add project", heading}}
 		f.hints = []hint{{"enter", "pin"}, {"tab", "complete"}, {"esc", "cancel"}}
+	case m.taskPick.open && m.taskPick.resume:
+		f.mode = []part{{"resume a session", heading}}
+		f.hints = []hint{{"enter", "resume"}, {"↑↓", "move"}, {"esc", "cancel"}}
 	case m.taskPick.open:
 		f.mode, f.cut = []part{{"start a task in ", heading}, {m.name(m.taskPick.root), heading}}, 1
 		f.hints = []hint{{"enter", "start"}, {"↑↓", "move"}}
@@ -1652,6 +1658,7 @@ func helpSections() (left, right []helpSection) {
 			e("t", "new terminal in project"),
 			e("v", "review its changes"),
 			e("s", "start a task in project"),
+			e("R", "resume a past session"),
 			e("a", "add a project"),
 		}},
 		{"cockpit", []helpEntry{

@@ -494,14 +494,15 @@ session in another app, close it in that app. `v` reviews the selected
 session's changes, as the next section describes. `c` starts a new session
 at the root of the selected entry's project, or where overview was started
 when the list is empty, shows it on the right and moves the keyboard into
-it, with no prompt. `t` does the same with a terminal. `d` opens the digests, as described below, and `1` and `2` go to the list and the digests
+it, with no prompt. `t` does the same with a terminal. `R` resumes a past
+session, as described below. `d` opens the digests, as described below, and `1` and `2` go to the list and the digests
 directly. `D` writes a new digest from either.
 `r` refreshes the list now rather than waiting for the next tick. `o` opens the cockpit, and `m`
 in its issues card gives an issue a verdict, as described above. `q` detaches, leaving the view and its
 sessions running. No key quits the view, since it is the point of the
 app; running `overview` again restarts it in place when it needs to.
 `ctrl+c` is `q` in the list. In the search, the
-project picker and the task picker it cancels that input as `esc` does,
+project picker, the task picker and the resume picker it cancels that input as `esc` does,
 and never quits. `?` lists every key. In a pane too narrow for a key and
 its description on one line, the description wraps under the key, so no
 word of it is cut. When the list's pane is too short for
@@ -547,6 +548,22 @@ beside the list. A click selects an issue, a double click acts on it, and `esc`
 closes the picker. Closing it ends the zoom, and so does going to
 another pane, which closes the picker too. In a project without
 `.issues`, `s` says how to start tracking its tasks.
+
+`R` resumes a past session. A picker takes the list's place, zoomed as
+the task picker is, and lists the last 50 conversations of the config
+directory that no session runs now, newest first. Each shows the name
+the session was given, else the title Claude Code gave it, else its
+last prompt, and under that its directory and how long ago it was last
+written. It leaves out the orchestrator, conversations run headless
+with `claude -p`, conversations with no prompt, and those whose
+directory has gone. Typing words narrows the list as search does, on
+the title, the directory and the last prompt, and `up` and `down` move.
+`enter` runs `claude --resume` on the selected one in its own
+directory, with the same environment `c` gives, then shows it beside
+the list and moves the keyboard into it, and the cursor goes to it once
+Claude Code lists it. When that session has started running since the
+picker opened, `enter` moves the cursor to it instead. `esc` closes the
+picker.
 
 `d` opens the digests as a page. Like the cockpit, it zooms the list's
 pane to fill its window, and it draws the newest digest in a column in

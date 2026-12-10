@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"slices"
@@ -85,7 +86,8 @@ type spawn struct {
 	sel     string // the cursor's entry when it was asked for
 	name    string // what to call it in a note
 	session string
-	dir     string // the project root, for spawnSession and spawnTerminal
+	dir     string // where it starts, for spawnSession and spawnTerminal: the project root, or a directory in root
+	root    string // the project root when dir is not
 	env     []string
 	command []string
 }
@@ -100,8 +102,9 @@ func (sp spawn) marked(p tmux.Pane) (tmux.Pane, func(multiplexer) error) {
 		p.Holder = true
 		return p, func(mux multiplexer) error { return mux.SetPaneOption(p.ID, tmux.HolderOption, "1") }
 	case spawnSession, spawnTerminal:
-		p.Project = sp.dir
-		return p, func(mux multiplexer) error { return mux.SetWindowOption(p.ID, tmux.ProjectOption, sp.dir) }
+		root := cmp.Or(sp.root, sp.dir)
+		p.Project = root
+		return p, func(mux multiplexer) error { return mux.SetWindowOption(p.ID, tmux.ProjectOption, root) }
 	case spawnAttach:
 		p.Attach = sp.key
 		return p, func(mux multiplexer) error { return mux.SetPaneOption(p.ID, tmux.AttachOption, sp.key) }

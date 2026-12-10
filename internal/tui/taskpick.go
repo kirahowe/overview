@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"overview/internal/fleet"
 	"overview/internal/issues"
 	"overview/internal/world"
 )
@@ -21,18 +22,27 @@ import (
 // beside the rows, read with issues show as the cursor reaches it.
 
 // taskPick is the task picker's state. The zero value is a closed picker.
-// top is the first line of the details shown.
+// top is the first line of the details shown. With resume set it is the
+// resume picker, R in the list, which offers past conversations instead
+// of a project's issues, in the same place and with the same keys.
 type taskPick struct {
 	open  bool
 	root  string // the project's root
 	query string
 	sel   int
 	top   int
+
+	resume bool
+	pasts  []fleet.Past // the conversations to offer, once read
+	roots  roots        // the project root of each one's directory
+	read   bool         // pasts has landed
 }
 
-// taskRow is one issue the picker offers.
+// taskRow is one issue the picker offers, or in the resume picker one
+// past conversation.
 type taskRow struct {
 	issue issues.Issue
+	past  fleet.Past
 }
 
 // taskList is what the picker shows: a note, muted, and then the rows.
@@ -113,6 +123,9 @@ func taskOpens(name string, tracked, reading, tool bool) (open bool, note string
 
 // taskList is what the open picker shows now.
 func (m model) taskList() taskList {
+	if m.taskPick.resume {
+		return resumeListOf(m.taskPick.pasts, m.taskPick.read, m.taskPick.query, m.short)
+	}
 	root := m.taskPick.root
 	t, tracked := m.world().Tracker(root)
 	return taskListOf(m.name(root), t, tracked, m.trackerReading(root), m.issues != nil, m.taskPick.query)
@@ -137,9 +150,14 @@ func (m model) openTasks(root string) (model, tea.Cmd) {
 		}
 		return m.say(note), nil
 	}
+	return m.openPicker(taskPick{open: true, root: root})
+}
+
+// openPicker opens p, the task picker or the resume picker, zoomed.
+func (m model) openPicker(p taskPick) (model, tea.Cmd) {
 	// From the cockpit the zoom it holds stays for the picker.
 	m.cockpit, m.cockpitSoon = cockpit{}, false
-	m.taskPick, m.zoomPanes = taskPick{open: true, root: root}, m.inWindow()
+	m.taskPick, m.zoomPanes = p, m.inWindow()
 	if m.staging || m.agentsBusy {
 		return m, nil // the zoom waits for the move, or the agents' pane, to land
 	}
@@ -163,7 +181,7 @@ func (m model) taskReads() (model, tea.Cmd) {
 // taskSplit is the width of the picker's rows when the details show
 // beside them, 0 when the pane has room only for the rows.
 func (m model) taskSplit() int {
-	if !m.taskPick.open {
+	if !m.taskPick.open || m.taskPick.resume {
 		return 0
 	}
 	return cockpitListWidth(m.width.want, m.w)
@@ -301,6 +319,9 @@ func listMarker(t string) string {
 // taskEnter starts a session on the selected row's issue, as c does in
 // a project, with the opening prompt that names it. The picker closes.
 func (m model) taskEnter() (model, tea.Cmd) {
+	if m.taskPick.resume {
+		return m.resumeEnter()
+	}
 	l := m.taskList()
 	j := m.taskSel(l)
 	if j < 0 {

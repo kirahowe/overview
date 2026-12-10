@@ -1208,6 +1208,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			return m.say("new digest written"), m.listDigests(true)
 		}
+	case pastsMsg:
+		if m.taskPick.open && m.taskPick.resume {
+			m.taskPick.pasts, m.taskPick.roots, m.taskPick.read = msg.pasts, msg.roots, true
+		}
 	case pickedMsg:
 		if m.pick.open && msg.source == m.pick.from {
 			m.pick.paths, m.pick.read = msg.paths, true
@@ -1540,6 +1544,8 @@ func (m model) apply(a action) (model, tea.Cmd) {
 		m.pick = picker{}
 	case startTask:
 		return m.openTasks(m.rootOf(e, ok))
+	case resumePast:
+		return m.openResume()
 	case taskType, taskBack:
 		q := m.taskPick.query
 		if a.do == taskType {

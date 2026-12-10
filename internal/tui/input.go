@@ -60,6 +60,7 @@ const (
 	pickEnter     // pin the selected match
 	pickCancel    // close the picker
 	startTask     // open the task picker for the selected entry's project
+	resumePast    // open the resume picker, which takes the task picker's keys
 	taskType      // add text to the task picker's query
 	taskBack      // backspace in the task picker
 	taskMove      // n issues down the task picker, negative for up
@@ -280,6 +281,8 @@ func (m model) keyActions(msg tea.KeyMsg) []action {
 		return do(addProject)
 	case "s":
 		return do(startTask)
+	case "R":
+		return do(resumePast)
 	case "o":
 		return do(toCockpit)
 	}

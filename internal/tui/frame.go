@@ -121,6 +121,8 @@ func (m model) paneTitle(p tmux.Pane, w *world.World, byPane map[string]*world.S
 		switch {
 		case m.pick.open:
 			segs = append(segs, titleSeg{"  · add project", pal.Muted})
+		case m.taskPick.open && m.taskPick.resume:
+			segs = append(segs, titleSeg{"  · resume a session", pal.Muted})
 		case m.taskPick.open:
 			segs = append(segs, titleSeg{"  · start a task", pal.Muted})
 		case m.screen == digestScreen:

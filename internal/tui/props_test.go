@@ -1424,6 +1424,43 @@ func TestPropTaskRows(t *testing.T) {
 	})
 }
 
+// The resume picker offers the conversations it was given in their
+// order, each once, exactly those that match every word of the query.
+func TestPropResumeRows(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		var pasts []fleet.Past
+		for i, n := 0, rapid.IntRange(0, 10).Draw(t, "n"); i < n; i++ {
+			pasts = append(pasts, fleet.Past{SessionID: strconv.Itoa(i), Cwd: rapid.SampledFrom(cwds).Draw(t, "cwd"),
+				Title: rapid.SampledFrom([]string{"", phrase(t, "title")}).Draw(t, "title"), LastPrompt: phrase(t, "prompt")})
+		}
+		query := genQuery(t)
+		short := func(d string) string { return strings.TrimPrefix(d, "/") }
+		rows := resumeRows(pasts, query, short)
+		terms := strings.Fields(strings.ToLower(query))
+		at := -1
+		for _, r := range rows {
+			i := slices.IndexFunc(pasts, func(p fleet.Past) bool { return p.SessionID == r.past.SessionID })
+			if i <= at || !reflect.DeepEqual(pasts[i], r.past) {
+				t.Fatalf("row %+v is out of order, twice, or not given", r.past)
+			}
+			for _, p := range pasts[at+1 : i] {
+				if matchFields(terms, p.Label(), short(p.Cwd), p.LastPrompt) {
+					t.Fatalf("%+v matches %q but is not offered", p, query)
+				}
+			}
+			if !matchFields(terms, r.past.Label(), short(r.past.Cwd), r.past.LastPrompt) {
+				t.Fatalf("%+v does not match %q", r.past, query)
+			}
+			at = i
+		}
+		for _, p := range pasts[at+1:] {
+			if matchFields(terms, p.Label(), short(p.Cwd), p.LastPrompt) {
+				t.Fatalf("%+v matches %q but is not offered", p, query)
+			}
+		}
+	})
+}
+
 // The list's lines are shared out whole: the projects, and the agents
 // with their rule, fill exactly the height, and the agents get all they
 // need when both fit, and never more.

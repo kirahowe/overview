@@ -81,6 +81,7 @@ var effectAllowed = map[string]string{
 	"* home.ReviewsDir":       "pure: a path under the config directory",
 	"* home.AttachArgs":       "pure: builds a command line, looks nothing up",
 	"* home.NewArgs":          "pure: builds a command line, looks nothing up",
+	"* home.ResumeArgs":       "pure: builds a command line, looks nothing up",
 	"model.world deps.derive": "world.Derive, which is pure",
 }
 
@@ -370,6 +371,7 @@ var cmdBuilders = map[string]string{
 	"zoomCmd":      "zooms the list in its Cmd",
 	"closeCmd":     "closes a window in its Cmd",
 	"readPathsCmd": "reads directories in its Cmd",
+	"pastsCmd":     "reads transcripts and finds their roots in its Cmd",
 }
 
 // system are the standard library's functions that read the clock or

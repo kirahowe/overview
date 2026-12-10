@@ -1519,3 +1519,43 @@ func TestTheListFollowsTheClient(t *testing.T) {
 		return ok && r.active() == r.list.id && strings.Contains(r.cursor(), "e2e-1"), say + "\n" + r.screen()
 	})
 }
+
+// R, end to end: the picker zooms the list's pane and lists a past
+// conversation, and enter resumes it by its id in its own directory,
+// beside the list with the zoom ended.
+func TestResume(t *testing.T) {
+	r := launchWith(t, "r", func(r *rig) string {
+		path := filepath.Join(r.home, "projects", "-work", "past1.jsonl")
+		body := fmt.Sprintf(`{"type":"user","entrypoint":"cli","timestamp":"2026-12-01T10:00:00Z","cwd":%q,"message":{"role":"user","content":"go"}}`+"\n"+
+			`{"type":"custom-title","customTitle":"tidy the parser","sessionId":"past1"}`+"\n", r.work)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return ""
+	})
+	isSleep := func(p pane) bool { return p.command == "sleep" && !p.ours() }
+	zoomed := func() string {
+		return r.ov.must("display-message", "-p", "-t", r.list.id, "#{window_zoomed_flag}")
+	}
+	r.press("R")
+	waitFor(t, "the resume picker, zoomed, with the conversation", func() (bool, string) {
+		s := r.screen()
+		return zoomed() == "1" && strings.Contains(s, "resume a session") && strings.Contains(s, "tidy the parser"), zoomed() + "\n" + s
+	})
+	before := r.ov.panes()
+	r.press("Enter")
+	resumed := r.fresh(t, "the resumed session", before, isSleep)
+	if got := r.ov.must("display-message", "-p", "-t", resumed.id, "#{pane_start_command}"); !strings.Contains(got, "--resume") || !strings.Contains(got, "past1") {
+		t.Fatalf("the resumed session started as %q", got)
+	}
+	if got := r.ov.must("display-message", "-p", "-t", resumed.id, "#{pane_current_path}"); got != r.work {
+		t.Fatalf("the resumed session started in %q, want %q", got, r.work)
+	}
+	waitFor(t, "the zoom ended beside the resumed session", func() (bool, string) {
+		ok, say := beside(r.ov.panes(), resumed.id, 0)
+		return ok && zoomed() == "0", zoomed() + " " + say
+	})
+}

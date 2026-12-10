@@ -32,7 +32,8 @@ See README.md for behaviour and docs/ for design notes.
   tracked project's heading counting its issues in review with no
   issue rows, and `s` zooming the list with an issue's details beside
   the picker and `enter` starting a session with the prompt that names
-  it; and `o` zooming the list into the cockpit and `esc` putting it
+  it; and `R` zooming the list with a past conversation and `enter`
+  resuming it in its own directory; and `o` zooming the list into the cockpit and `esc` putting it
   back; and, in a tracked project's cockpit, `l` moving the keyboard into
   the issues card, `j` moving its cursor, `m` marking the issue under
   it done, `h` returning to the list and `esc` closing the cockpit; and the panels mode, typed at the outer terminal: `esc` in the
