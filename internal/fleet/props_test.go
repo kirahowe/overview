@@ -788,3 +788,69 @@ func TestPropDefaultOrchestratorDirsNeverMeet(t *testing.T) {
 		}
 	})
 }
+
+// choosePasts keeps at most n of the files take accepts, newest first,
+// and leaves none out that it had room for: everything it accepts from a
+// file newer than the last kept one is kept.
+func TestPropChoosePasts(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		k := rapid.IntRange(0, 12).Draw(t, "files")
+		files := make([]pastFile, k)
+		ok := map[string]bool{}
+		for i := range files {
+			p := fmt.Sprintf("/h/projects/p/%02d.jsonl", i)
+			files[i] = pastFile{path: p, id: p, modified: time.Unix(int64(rapid.IntRange(0, 5).Draw(t, "mod")), 0)}
+			ok[p] = rapid.Bool().Draw(t, "ok")
+		}
+		n := rapid.IntRange(0, 8).Draw(t, "n")
+		read := 0
+		got := choosePasts(files, n, func(f pastFile) (Past, bool) {
+			read++
+			return Past{SessionID: f.id, Modified: f.modified}, ok[f.path]
+		})
+		if len(got) > n {
+			t.Fatalf("%d kept, cap %d", len(got), n)
+		}
+		kept := map[string]bool{}
+		for i, p := range got {
+			if !ok[p.SessionID] || kept[p.SessionID] {
+				t.Fatalf("kept %s: accepted %v, twice %v", p.SessionID, ok[p.SessionID], kept[p.SessionID])
+			}
+			kept[p.SessionID] = true
+			if i > 0 && (got[i-1].Modified.Before(p.Modified) || got[i-1].Modified.Equal(p.Modified) && got[i-1].SessionID > p.SessionID) {
+				t.Fatalf("out of order: %v", got)
+			}
+		}
+		want := 0
+		for _, f := range files {
+			if ok[f.path] {
+				want++
+			}
+		}
+		if len(got) != min(n, want) {
+			t.Fatalf("kept %d of %d accepted, cap %d", len(got), want, n)
+		}
+		// Every accepted file newer than the oldest kept one is kept.
+		if len(got) > 0 {
+			last := got[len(got)-1]
+			for _, f := range files {
+				newer := f.modified.After(last.Modified) || f.modified.Equal(last.Modified) && f.path < last.SessionID
+				if ok[f.path] && newer && !kept[f.path] {
+					t.Fatalf("%s left out of %v", f.path, got)
+				}
+			}
+		}
+		// Once it has n, it reads no further.
+		if n > 0 && len(got) == n {
+			last, upto := got[n-1], 0
+			for _, f := range files {
+				if f.modified.After(last.Modified) || f.modified.Equal(last.Modified) && f.path <= last.SessionID {
+					upto++
+				}
+			}
+			if read != upto {
+				t.Fatalf("read %d files, the kept ones end at %d", read, upto)
+			}
+		}
+	})
+}
