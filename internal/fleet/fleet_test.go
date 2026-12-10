@@ -228,21 +228,25 @@ func TestOrchestratorCommandLine(t *testing.T) {
 			t.Fatalf("command line lacks %s:\n%s", want, joined)
 		}
 	}
+	if strings.Contains(joined, "--claude") {
+		t.Fatalf("a claude found on PATH was named:\n%s", joined)
+	}
 	if strings.Contains(joined, "Bash(overview *)") {
 		t.Fatalf("the orchestrator may run any overview command:\n%s", joined)
 	}
-	// Both prompts give the commands, which carry the home, and the
-	// config directory when it is not the default.
-	h.ConfigDir = "/c/my config"
+	// Both prompts give the commands, which carry the home, the config
+	// directory when it is not the default, and claude when it is a path,
+	// since the orchestrator's PATH may not find it.
+	h.ConfigDir, h.Claude = "/c/my config", "/opt/bin/claude"
 	for _, resume := range []string{"", "sess-1"} {
 		args, err := h.orchestratorArgs(time.Hour, "sonnet", resume)
 		if err != nil {
 			t.Fatal(err)
 		}
 		prompt := args[len(args)-1]
-		for _, want := range []string{"`/b/overview activity --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator`",
-			"`/b/overview publish --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator digest.md`",
-			"`/b/overview sessions --home /h/.claude-kira --config '/c/my config' --orchestrator-dir /p/orchestrator`"} {
+		for _, want := range []string{"`/b/overview activity --home /h/.claude-kira --config '/c/my config' --claude /opt/bin/claude --orchestrator-dir /p/orchestrator`",
+			"`/b/overview publish --home /h/.claude-kira --config '/c/my config' --claude /opt/bin/claude --orchestrator-dir /p/orchestrator digest.md`",
+			"`/b/overview sessions --home /h/.claude-kira --config '/c/my config' --claude /opt/bin/claude --orchestrator-dir /p/orchestrator`"} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("resume %q: the prompt lacks %s:\n%s", resume, want, prompt)
 			}

@@ -207,7 +207,9 @@ func cronFor(every time.Duration) (string, error) {
 // against this home, with the config directory when it is not the
 // default, and then args. It names the orchestrator's directory, so that
 // the activity extract leaves out the orchestrator's own transcript
-// whatever the config file the command reads says.
+// whatever the config file the command reads says. It names the claude
+// too when that is a path: the orchestrator's PATH is the one of whatever
+// started it, such as a timer's, which need not find claude.
 func (h Home) overviewCmd(sub string, args ...string) string {
 	exe := h.Exe
 	if exe == "" {
@@ -216,6 +218,9 @@ func (h Home) overviewCmd(sub string, args ...string) string {
 	words := []string{exe, sub, "--home", h.Dir}
 	if h.ConfigDir != "" {
 		words = append(words, "--config", h.ConfigDir)
+	}
+	if strings.ContainsRune(h.Claude, filepath.Separator) {
+		words = append(words, "--claude", h.Claude)
 	}
 	words = append(words, "--orchestrator-dir", h.OrchestratorDir)
 	words = append(words, args...)

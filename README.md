@@ -106,6 +106,8 @@ scripts/systemd install work    # the same on Linux
 Homebrew installs both scripts in `$(brew --prefix overview)/share/overview`.
 Each runs the `overview` and `claude` that are on your PATH when you
 install it, by their full paths, so it needs no PATH of its own. The
+overview commands the orchestrator is given name that claude by its path
+too, since the session inherits the timer's PATH. The
 launchd agent logs to `~/Library/Logs/overview/`, and the systemd timer
 to the journal, read with `journalctl --user -u
 overview-orchestrator-work`. A user's systemd stops when they log out
