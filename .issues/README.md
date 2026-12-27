@@ -12,6 +12,7 @@
 | [7](7-fix-testcockpitissuescard-failing-on-linux.md) | Fix TestCockpitIssuesCard failing on Linux | bug | P3 |
 | [8](8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md) | Keep a session beside the list when you rename it into a folded group | bug | P3 |
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
+| [10](10-remove-the-digest-and-its-orchestrator.md) | Remove the digest and its orchestrator | chore | P3 |
 
 ### Ready
 
