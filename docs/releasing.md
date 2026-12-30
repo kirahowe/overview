@@ -31,9 +31,10 @@ shell, so it can create the release once the tag is on GitHub.
 3. Point `main` at it, tag it and push both (Kira runs the push):
 
    ```
-   jj bookmark set main -r <commit>
-   jj tag set v0.2.0 -r main
-   jj git push --bookmark main --tag v0.2.0
+   git switch main
+   git merge --ff-only <commit>
+   git tag v0.2.0
+   git push origin main v0.2.0
    ```
 
 4. Take the tarball's checksum. GitHub builds the tarball on request, and
@@ -46,7 +47,7 @@ shell, so it can create the release once the tag is on GitHub.
 5. Update the formula's `url` and `sha256` in
    `~/code/projects/homebrew-tap/Formula/overview.rb`. If the release
    needs a new dependency or installs new files, change `install` too.
-   Commit it (`commitp -m "Update overview to 0.2.0"`) and push the tap
+   Commit it (`git commit -am "Update overview to 0.2.0"`) and push the tap
    (Kira runs `git push`). Homebrew reads the formula from its own clone
    of the tap, `$(brew --repo kirahowe/tap)`, not from this checkout, so
    check the formula only after the push:

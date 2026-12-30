@@ -99,6 +99,6 @@ when something changed, and do no network or subprocess work.
 ## Docs and VCS
 
 - Keep README.md in sync with any user-visible change in the same commit.
-- The repo is jj (colocated with git). Use `jj`, not raw git. Commit with
-  `commitp -m "subject\n\nbody"` as a single `-m` with real newlines.
+- Use plain git. Commit with `git commit -m "subject\n\nbody"` as a single
+  `-m` with real newlines.
 - Instructions live in AGENTS.md only. Do not add a CLAUDE.md.

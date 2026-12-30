@@ -1,6 +1,6 @@
 {:id 11
  :title "Update the commit and release docs for plain git"
- :status :inbox
+ :status :review
  :type :chore
  :priority :p2
  :created "2026-12-30"
