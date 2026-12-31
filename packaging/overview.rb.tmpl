@@ -1,0 +1,58 @@
+class Overview < Formula
+  desc "Terminal view of the Claude Code sessions under one config directory"
+  homepage "https://github.com/kirahowe/overview"
+  version "@VERSION@"
+  license "MIT"
+
+  head do
+    url "https://github.com/kirahowe/overview.git", branch: "main"
+    depends_on "go" => :build
+  end
+
+  depends_on "tmux"
+
+  on_macos do
+    on_arm do
+      url "@BASE_URL@/v@VERSION@/overview-@VERSION@-darwin-arm64.tar.gz"
+      sha256 "@SHA256_darwin_arm64@"
+    end
+    on_intel do
+      url "@BASE_URL@/v@VERSION@/overview-@VERSION@-darwin-amd64.tar.gz"
+      sha256 "@SHA256_darwin_amd64@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "@BASE_URL@/v@VERSION@/overview-@VERSION@-linux-arm64.tar.gz"
+      sha256 "@SHA256_linux_arm64@"
+    end
+    on_intel do
+      url "@BASE_URL@/v@VERSION@/overview-@VERSION@-linux-amd64.tar.gz"
+      sha256 "@SHA256_linux_amd64@"
+    end
+  end
+
+  def install
+    if build.head?
+      system "go", "build", *std_go_args(ldflags: "-X main.version=#{version}"), "."
+    else
+      bin.install "overview"
+    end
+    # Each keeps the digest orchestrator running: launchd on macOS,
+    # a systemd user timer on Linux.
+    pkgshare.install "scripts/launchd", "scripts/systemd"
+  end
+
+  def caveats
+    <<~EOS
+      overview needs Claude Code, which Homebrew does not install.
+      Add its hook to the config directory's settings.json with the full
+      path #{opt_bin}/overview; the README's Install section has the JSON.
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/overview version")
+  end
+end
