@@ -1,0 +1,11 @@
+{:id 12
+ :title "Stop TestStateMachine failing on a click that does not move the cursor"
+ :status :inbox
+ :type :bug
+ :priority :p2
+ :created "2026-12-30"
+ :updated "2026-12-30"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "12-stop-teststatemachine-failing-on-a-click-that-does-not-move.md"}

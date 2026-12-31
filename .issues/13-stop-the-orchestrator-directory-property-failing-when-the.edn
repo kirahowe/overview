@@ -1,0 +1,11 @@
+{:id 13
+ :title "Stop the orchestrator directory property failing when the config directory is the home"
+ :status :inbox
+ :type :bug
+ :priority :p2
+ :created "2026-12-30"
+ :updated "2026-12-30"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "13-stop-the-orchestrator-directory-property-failing-when-the.md"}

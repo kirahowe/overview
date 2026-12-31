@@ -34,3 +34,8 @@ Issue #5 (the digest round-trip property failing on a session named
 ## Plan
 
 ## Log
+
+- 2026-12-30: since `063f8d9` the launchd and systemd scripts also ship
+  in the release tarballs. Removing them means changing the `cp` line in
+  `scripts/release` and the `pkgshare.install` line in
+  `packaging/overview.rb.tmpl`, or the release and the install fail.

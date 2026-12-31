@@ -1,0 +1,39 @@
+# Stop the orchestrator directory property failing when the config directory is the home
+
+## Context
+
+`TestPropDefaultOrchestratorDirsNeverMeet` in
+`internal/fleet/props_test.go` fails now and then, and `scripts/check`
+fails with it. It failed on 2026-12-30 during the packaging work in
+`063f8d9`, which changed no Go code. This fails in under a second:
+
+```
+go test ./internal/fleet -run 'TestPropDefaultOrchestratorDirsNeverMeet$' -rapid.checks=200000 -rapid.nofailfile -count=1
+```
+
+That run failed after 1442 cases. The generator can draw `/u` as the
+config directory (parent `/`, base `u`), and `/u` is also the user's
+home in the test. The orchestrator's default directory is under
+`~/.local/state/overview`, so it is then inside the config directory:
+
+```
+/u/.local/state/overview/.%2Fu/orchestrator is inside /u
+```
+
+The question is whether a config directory can be the home directory
+itself. If it can't, the generator should not draw it. If it can,
+`DefaultOrchestratorDir` in `internal/fleet/orchestrator.go` has no
+answer for it.
+
+#10 removes the orchestrator, and this property would go with it.
+The saved case is in the local ref `refs/parked/property-seeds`.
+
+## Acceptance criteria
+
+- [ ] The Log says whether the property or DefaultOrchestratorDir was wrong, and why, or that #10 removed both
+- [ ] The command in Context passes at 200000 cases, or the property is gone
+- [ ] `scripts/check` passes
+
+## Plan
+
+## Log
