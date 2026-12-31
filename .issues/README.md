@@ -11,13 +11,18 @@
 | [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 | [8](8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md) | Keep a session beside the list when you rename it into a folded group | bug | P3 |
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
-| [10](10-remove-the-digest-and-its-orchestrator.md) | Remove the digest and its orchestrator | chore | P3 |
 
 ### Ready
 
 | ID | Title | Type | Priority |
 | --- | --- | --- | --- |
 | [5](5-stop-the-digest-round-trip-property-failing-on-a-session.md) | Stop the digest round-trip property failing on a session named do | bug | P2 |
+
+### In progress
+
+| ID | Title | Type | Priority |
+| --- | --- | --- | --- |
+| [10](10-remove-the-digest-and-its-orchestrator.md) | Remove the digest and its orchestrator | chore | P3 |
 
 ## Done
 

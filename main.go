@@ -164,7 +164,7 @@ func main() {
 	case "view":
 		var theme tui.Theme
 		if theme, err = tui.LoadTheme(cfg.Theme, cfg.Dir); err == nil {
-			err = tui.Run(tui.View{Home: home, Model: *model, Theme: theme,
+			err = tui.Run(tui.View{Home: home, Theme: theme,
 				Socket: *socketPath, Session: *session, User: user, Cwd: *viewCwd, ThemeArg: cfg.Theme, ConfigDir: cfg.Dir, Issues: cfg.Issues})
 		}
 	case "sessions":

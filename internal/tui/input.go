@@ -9,10 +9,10 @@ import (
 // Input works in two steps. Every key, mouse and focus event arrives
 // through Update, one at a time, and is first translated into actions:
 // what the user asked for, whichever device asked. Translation reads the
-// model's mode (searching, an overlay, the screen, the card the keys are
-// in) and changes nothing. apply then carries out each action, and is the
-// only place behaviour lives, so enter and a double click, or j and the
-// wheel, do exactly the same thing. It runs nothing itself: what reaches
+// model's mode (searching, an overlay, the card the keys are in) and
+// changes nothing. apply then carries out each action, and is the only
+// place behaviour lives, so enter and a double click, or j and the wheel,
+// do exactly the same thing. It runs nothing itself: what reaches
 // tmux or the disk comes back as a Cmd. A key or a click first says where
 // the user is, as an action of its own, and is translated for the model
 // that results.
@@ -30,18 +30,12 @@ const (
 	scrollHelpTo // line n of the help, clamped
 	dismiss      // close the overlay; a pending stop is cancelled
 	confirmStop  // say yes to the pending stop
-	showScreen   // n is the screen
-	toggleScreen
-	writeDigest
 	refresh
 	move      // n rows down the list, negative for up
 	moveTo    // the nth row, clamped to the list
 	nextNeedy // the next (n=1) or previous (n=-1) row that needs you
-	scrollDigest
-	scrollDigestTo
-	stepDigest // n digests newer, negative for older
-	search     // start searching
-	typeText   // add text to the search
+	search    // start searching
+	typeText  // add text to the search
 	backspace
 	cancelSearch // stop searching and clear it
 	clearFilter
@@ -191,7 +185,7 @@ func (m model) keyActions(msg tea.KeyMsg) []action {
 	// Several runes in one message are a paste or a fast burst, not
 	// keystrokes. They can start a search but never trigger an action.
 	if msg.Type == tea.KeyRunes && len(msg.Runes) > 1 {
-		if msg.Runes[0] == '/' && m.screen == sessionsScreen {
+		if msg.Runes[0] == '/' {
 			return []action{{do: search}, {do: typeText, text: printable(string(msg.Runes[1:]))}}
 		}
 		return nil
@@ -202,40 +196,8 @@ func (m model) keyActions(msg tea.KeyMsg) []action {
 		return do(detach)
 	case "?":
 		return do(openHelp)
-	case "d":
-		return do(toggleScreen)
-	case "1":
-		return doN(showScreen, int(sessionsScreen))
-	case "2":
-		return doN(showScreen, int(digestScreen))
-	case "D":
-		return do(writeDigest)
 	case "r":
 		return do(refresh)
-	}
-	if m.screen == digestScreen {
-		page := max(m.h/2, 1)
-		switch k {
-		case "j", "down", "J":
-			return doN(scrollDigest, 1)
-		case "k", "up", "K":
-			return doN(scrollDigest, -1)
-		case "ctrl+d", "pgdown", " ":
-			return doN(scrollDigest, page)
-		case "ctrl+u", "pgup":
-			return doN(scrollDigest, -page)
-		case "g", "home":
-			return doN(scrollDigestTo, 0)
-		case "G", "end":
-			return doN(scrollDigestTo, end)
-		case "[", "h", "left":
-			return doN(stepDigest, -1)
-		case "]", "l", "right":
-			return doN(stepDigest, 1)
-		case "esc", "tab":
-			return doN(showScreen, int(sessionsScreen))
-		}
-		return nil
 	}
 
 	if m.cockpit.open {
@@ -335,9 +297,9 @@ func (m model) cockpitKeys(k string) []action {
 
 // mouseActions translates a mouse event that happened at time at. A click
 // selects a row, and two on one row open it. The wheel moves the cursor over
-// the list and scrolls the digests. A click closes an overlay, as any key
-// does. agents says the event is from the agents' pane, where a click
-// selects one of the agents and the wheel moves the cursor among them.
+// the list. A click closes an overlay, as any key does. agents says the
+// event is from the agents' pane, where a click selects one of the agents
+// and the wheel moves the cursor among them.
 func (m model) mouseActions(msg tea.MouseMsg, at time.Time, agents bool) []action {
 	step := 0
 	switch {
@@ -379,12 +341,6 @@ func (m model) mouseActions(msg tea.MouseMsg, at time.Time, agents bool) []actio
 	}
 	if agents {
 		return m.agentsMouse(msg, step, at)
-	}
-	if m.screen == digestScreen {
-		if step == 0 {
-			return nil
-		}
-		return doN(scrollDigest, step*wheelLines)
 	}
 
 	lh := m.listHeight()

@@ -16,8 +16,8 @@ import (
 
 // keyPool is every key the view answers to, and one it does not.
 var keyPool = []string{
-	"j", "k", "g", "G", "n", "N", "/", "esc", "enter", "x", "y", "d", "1", "2", "?",
-	"tab", "l", "h", "r", "D", "ctrl+d", "ctrl+u", " ", "backspace", "down", "up",
+	"j", "k", "g", "G", "n", "N", "/", "esc", "enter", "x", "y", "?",
+	"tab", "l", "h", "r", "ctrl+d", "ctrl+u", " ", "backspace", "down", "up",
 	"[", "]", "c", "t", "a", "z", "o", "left", "right", "s", "R",
 }
 
@@ -53,11 +53,6 @@ func checkInvariants(t *rapid.T, m model) {
 	if m.cockpit.issues && !m.cockpit.open {
 		t.Fatal("the keys are in the issues card, with no cockpit")
 	}
-	// The digests and the cockpit each take the whole window, so one
-	// closes for the other.
-	if m.cockpit.open && m.screen == digestScreen {
-		t.Fatal("the cockpit is open under the digests")
-	}
 	// The keys are in the issues card only while it is there.
 	if m.inIssues() {
 		if _, tracked := m.world().Tracker(m.target().root); !tracked || !m.issuesShown() {
@@ -77,9 +72,6 @@ func checkInvariants(t *rapid.T, m model) {
 			t.Fatalf("selected() disagrees with sel %q", m.sel)
 		}
 	}
-	if m.filtering && m.screen != sessionsScreen {
-		t.Fatalf("filtering on screen %d", m.screen)
-	}
 	if m.filter != printable(m.filter) {
 		t.Fatalf("filter %q holds control characters", m.filter)
 	}
@@ -94,15 +86,13 @@ func checkInvariants(t *rapid.T, m model) {
 
 // observed is what input can change, short of notes and their times.
 type observed struct {
-	sel, filter, confirm             string
-	screen                           screen
-	filtering, help                  bool
-	listTop, digestScroll, digestIdx int
+	sel, filter, confirm string
+	filtering, help      bool
+	listTop              int
 }
 
 func observe(m model) observed {
-	return observed{m.sel, m.filter, m.confirm, m.screen, m.filtering, m.help,
-		m.listTop, m.digestScroll, m.digestIdx}
+	return observed{m.sel, m.filter, m.confirm, m.filtering, m.help, m.listTop}
 }
 
 func sameAs(t *rapid.T, what string, got, want model) {
@@ -134,7 +124,7 @@ func shownLine(m model, id string) int {
 func TestStateMachine(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(t *rapid.T) {
-		m := newModel(caseHome(t, root), "")
+		m := newModel(caseHome(t, root))
 		m.deps = fakeDeps(nil)
 		m = update(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 		rows, ttys := genStateRows(t)
@@ -181,7 +171,7 @@ func TestStateMachine(t *testing.T) {
 				case before.confirm != "" || before.help:
 					// A click closes an overlay as esc does.
 					ref, _ = press(before, "esc")
-				case before.screen == digestScreen, y >= lh, before.pick.open, before.taskPick.open:
+				case y >= lh, before.pick.open, before.taskPick.open:
 					ref = before // the footer, or a picker drawn over the list
 				case before.cockpit.open && !before.inCockpitList(x):
 					ref = before // a click on the cockpit's cards
@@ -227,20 +217,12 @@ func TestStateMachine(t *testing.T) {
 				before := m
 				m = mouseAt(m, b, x, y, t0)
 
-				// The wheel over the list is up or down there, over the
-				// cockpit's cards it is nothing, and over the digests it
-				// is three lines of scrolling.
+				// The wheel over the list is up or down there, and over
+				// the cockpit's cards it is nothing.
 				ref := before
 				switch {
-				case before.confirm != "" || before.help,
-					(before.pick.open || before.taskPick.open) && before.screen == sessionsScreen,
-					before.screen == sessionsScreen && y >= before.listHeight(),
-					before.screen == sessionsScreen && before.cockpit.open && !before.inCockpitList(x):
-				case before.screen == digestScreen:
-					ref, _ = press(ref, "j", "j", "j")
-					if !down {
-						ref, _ = press(before, "k", "k", "k")
-					}
+				case before.confirm != "" || before.help, before.pick.open, before.taskPick.open, y >= before.listHeight(),
+					before.cockpit.open && !before.inCockpitList(x):
 				default:
 					// The wheel moves the cursor as the arrows do inside the
 					// list, and leaves the keys where they were.

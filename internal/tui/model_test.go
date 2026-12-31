@@ -32,7 +32,7 @@ func in(dir string, r fleet.Row) fleet.Row {
 // no tmux.
 func newTestModel(t *testing.T, rows ...fleet.Row) model {
 	t.Helper()
-	m := newModel(fleet.Home{Dir: t.TempDir()}, "")
+	m := newModel(fleet.Home{Dir: t.TempDir()})
 	m.deps = fakeDeps(nil)
 	ttys := map[int]string{}
 	for _, r := range rows {
@@ -429,7 +429,7 @@ func counts(m model) (need, working, idle int) {
 // derives nothing, and a refresh derives it again.
 func TestTheWorldIsDerivedOncePerChange(t *testing.T) {
 	derives := 0
-	m := newModel(fleet.Home{Dir: t.TempDir()}, "")
+	m := newModel(fleet.Home{Dir: t.TempDir()})
 	m.deps = fakeDeps(nil)
 	m.deps.derive = func(in world.Inputs) world.World {
 		derives++

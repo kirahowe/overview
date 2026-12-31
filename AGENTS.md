@@ -45,10 +45,7 @@ See README.md for behaviour and docs/ for design notes.
   the list's column following the cursor and the keyboard staying in
   that pane, the pane without the cursor marking its session's row, the
   panels mode moving between the two, and the cockpit
-  zoomed over it, to its closing with the last session; and the digests,
-  `d` zooming the list with the newest digest drawn as a page, each item's
-  issue and what to do under its session, and `esc` putting the list
-  back; and a client that the prefix and a window's number take to
+  zoomed over it, to its closing with the last session; and a client that the prefix and a window's number take to
   another window, the list following it there with the keyboard left in
   the session, and `ctrl+[` and a cursor key moving the list on. The key table
   itself is tested in `internal/tmux`. It builds only

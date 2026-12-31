@@ -348,7 +348,7 @@ func (m model) agentsLanded(msg tea.Msg) (model, tea.Cmd) {
 	case m.staging:
 	case m.cockpitSoon:
 		return m.openCockpit()
-	case m.zoomWaits():
+	case m.taskPick.open:
 		m.zoomPanes = m.inWindow()
 		return m.syncZoom()
 	}

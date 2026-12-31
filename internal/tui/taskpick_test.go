@@ -409,3 +409,46 @@ func TestTaskPickerClosesWhenTmuxEndsTheZoom(t *testing.T) {
 		t.Fatalf("open %v zooms %v zoomed %v", m.taskPick.open, f.zooms, f.zoomed(m.self))
 	}
 }
+
+// R while the list is moving to another window opens the picker at once
+// and waits for the move to zoom, so the zoom lands on the window the list
+// went to and not the one it left.
+func TestAPickerOpenedWhileTheListMovesZoomsWhereItLands(t *testing.T) {
+	f := newFakeMux()
+	m := stagedModel(t, f, row("s1", "red", "auth", 11), in("/w/red", row("s2", "blue", "billing", 12)))
+	m, move := press(m, "j")
+	if !m.staging {
+		t.Fatal("j started no move")
+	}
+	m, open := press(m, "R")
+	if !m.taskPick.open || len(f.zooms) != 0 {
+		t.Fatalf("R during the move: picker %v zooms %v", m.taskPick.open, f.zooms)
+	}
+	m = feed(t, m, append(cmdMsgs(open), cmdMsgs(move)...))
+	second := paneWithTTY(f, m.in.TTYs[rows(m)[1].sess.PID])
+	if !m.taskPick.open || !f.staged(second) || !f.zoomed("%0") {
+		t.Fatalf("picker %v, list in %s beside %s %v, zoomed %v", m.taskPick.open, f.stage(), second, f.staged(second), f.zoomed("%0"))
+	}
+}
+
+// A pane closing beside the list ends tmux's zoom without the user going
+// anywhere: the picker stays, zoomed again while the list has company and
+// as it is once the list is alone, when it fills its window anyway.
+func TestAPaneClosingKeepsThePicker(t *testing.T) {
+	f := newFakeMux()
+	m := stagedModel(t, f, row("s1", "red", "auth", 11))
+	session := paneWithTTY(f, m.in.TTYs[11])
+	split := f.split(f.panes[f.find(session)].ID)
+	m = relist(t, m, f)
+	m = pressSettled(t, m, "R")
+	f.exit(split.ID)
+	m = relist(t, m, f)
+	if !m.taskPick.open || !f.zoomed("%0") {
+		t.Fatalf("after a split closed: picker %v zoomed %v", m.taskPick.open, f.zoomed("%0"))
+	}
+	f.exit(session)
+	m = relist(t, m, f)
+	if !m.taskPick.open || f.inWindow(f.stage()) != 1 {
+		t.Fatalf("after the session closed: picker %v, %d panes", m.taskPick.open, f.inWindow(f.stage()))
+	}
+}

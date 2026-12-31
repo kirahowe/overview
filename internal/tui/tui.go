@@ -1,7 +1,7 @@
 // Package tui is the live terminal view: the sessions by project, and by
 // task where a project tracks its issues, every session again by priority
-// at the bottom, the one under the cursor live in the tmux pane beside it,
-// and the digests a key away.
+// at the bottom, and the one under the cursor live in the tmux pane beside
+// it.
 package tui
 
 import (
@@ -37,13 +37,6 @@ const (
 	wheelLines = 3
 )
 
-type screen int
-
-const (
-	sessionsScreen screen = iota
-	digestScreen
-)
-
 type (
 	tickMsg  time.Time
 	frameMsg time.Time
@@ -63,10 +56,6 @@ type (
 		health  fleet.Health // the orchestrator's
 		err     error
 	}
-	digestMsg struct {
-		d   fleet.Digest
-		err error
-	}
 	// noteMsg is something to tell the user.
 	noteMsg string
 	// doneMsg reports how an action on a session went.
@@ -78,7 +67,6 @@ type (
 
 type model struct {
 	home fleet.Home
-	llm  string
 	// issues runs the issues CLI, nil when overview was started without one.
 	// trackers holds what it said of each project, as the latest read of
 	// each found it, and goes into every read so an unchanged project is
@@ -105,7 +93,6 @@ type model struct {
 	gen  int
 	memo *memo
 
-	screen    screen
 	sel       string // the key of the entry under the cursor, kept across refreshes
 	listTop   int    // first line of the projects shown, kept so clicks do not shift it
 	agentsTop int    // and of the agents
@@ -119,13 +106,6 @@ type model struct {
 	help    bool
 	helpTop int // the first line of the help shown, when it is taller than its pane
 	frame   int
-
-	digests      []string
-	digestIdx    int
-	digest       string
-	digestAt     time.Time
-	digesting    bool
-	digestScroll int
 
 	note   string
 	noteAt time.Time
@@ -145,9 +125,6 @@ type model struct {
 	// The details are rebuilt only when what they show changes, not on
 	// every spinner frame. A pointer, because the model is passed by value.
 	cache *detailCache
-	// page is the digest's page as last laid out, a pointer for the same
-	// reason.
-	page *pageCache
 	// transcripts keeps what the refreshes have read of the transcripts. A
 	// pointer, because the model is passed by value.
 	transcripts *fleet.Transcripts
@@ -266,7 +243,6 @@ type model struct {
 // View is what the view runs with, every part of it from its command line.
 type View struct {
 	Home  fleet.Home
-	Model string // the model a digest is written with
 	Theme Theme
 	// Socket is the path of the tmux server's socket, and Session the tmux
 	// session the view runs in.
@@ -285,7 +261,7 @@ type View struct {
 // on no other server.
 func Run(v View) error {
 	useTheme(v.Theme)
-	m := newModel(v.Home, v.Model)
+	m := newModel(v.Home)
 	m.user, m.cwd = resolvePath(v.User), v.Cwd
 	if v.Issues != "" {
 		m.issues = issues.Exec(v.Issues)
@@ -348,9 +324,9 @@ func Run(v View) error {
 	return err
 }
 
-func newModel(home fleet.Home, llm string) model {
+func newModel(home fleet.Home) model {
 	d := systemDeps()
-	return model{home: home, llm: llm, cache: &detailCache{}, page: &pageCache{}, memo: &memo{}, transcripts: fleet.NewTranscripts(), deps: d, now: d.now()}
+	return model{home: home, cache: &detailCache{}, memo: &memo{}, transcripts: fleet.NewTranscripts(), deps: d, now: d.now()}
 }
 
 // deps are the model's ways out to the system. Each runs inside a Cmd,
@@ -424,49 +400,11 @@ func remote(mux multiplexer, ps func() ([]byte, error)) bool {
 	return err == nil && overNetwork(parseProcs(string(out)), pid)
 }
 
-type (
-	// digestsMsg is the list of digest files. newest asks to show the
-	// newest whatever the reader was on.
-	digestsMsg struct {
-		files  []string
-		newest bool
-	}
-	// digestReadMsg is digest idx, read from path.
-	digestReadMsg struct {
-		idx        int
-		path, text string
-		at         time.Time
-		err        error
-	}
-)
-
-// listDigests reads the list of digest files.
-func (m model) listDigests(newest bool) tea.Cmd {
-	home := m.home
-	return func() tea.Msg { return digestsMsg{home.DigestFiles(), newest} }
-}
-
-// showDigest reads digest i to show it, when there is one.
-func (m model) showDigest(i int) tea.Cmd {
-	if i < 0 || i >= len(m.digests) {
-		return nil
-	}
-	path := m.digests[i]
-	return func() tea.Msg {
-		b, err := os.ReadFile(path)
-		msg := digestReadMsg{idx: i, path: path, text: string(b), err: err}
-		if info, serr := os.Stat(path); err == nil && serr == nil {
-			msg.at = info.ModTime()
-		}
-		return msg
-	}
-}
-
 // Init starts the ticks, each with one that comes at once. The first
 // refresh and the first listing of the panes are then asked for as every
 // later one is, so no more than one of each is ever out.
 func (m model) Init() tea.Cmd {
-	cmds := []tea.Cmd{tickIn(0), nextFrame(), m.listDigests(true)}
+	cmds := []tea.Cmd{tickIn(0), nextFrame()}
 	if m.mux != nil {
 		// The first listing also starts a holder when there is none.
 		cmds = append(cmds, panesTickIn(0))
@@ -592,11 +530,6 @@ func (m model) turnsOf(path string) []fleet.Turn {
 		return nil
 	}
 	return m.turns.turns
-}
-
-func (m model) runDigest() tea.Msg {
-	d, err := m.home.RunDigest(m.llm)
-	return digestMsg{d, err}
 }
 
 func (m model) say(note string) model {
@@ -1094,7 +1027,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) settle(before model) model {
 	m = m.pruneFolds().keepCursor(before)
 	switch {
-	case m.w > 0 && m.screen == sessionsScreen:
+	case m.w > 0:
 		col := m.shownColumn()
 		m.listTop, m.agentsTop = col.projTop, col.agentsTop
 	case m.apart():
@@ -1166,22 +1099,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.note = ""
 		}
 		m, refresh := m.askRefresh(false)
-		return m, tea.Batch(refresh, tick(), m.listDigests(false))
-	case digestsMsg:
-		// The orchestrator publishes digests on its own schedule. Follow the
-		// newest one unless the reader has gone back to an older one.
-		if len(msg.files) == len(m.digests) && !msg.newest {
-			return m, nil
-		}
-		atNewest := msg.newest || len(m.digests) == 0 || m.digestIdx == len(m.digests)-1
-		m.digests = msg.files
-		if atNewest {
-			return m, m.showDigest(len(msg.files) - 1)
-		}
-	case digestReadMsg:
-		if msg.err == nil && msg.idx < len(m.digests) && m.digests[msg.idx] == msg.path {
-			m.digestIdx, m.digest, m.digestAt, m.digestScroll = msg.idx, msg.text, msg.at, 0
-		}
+		return m, tea.Batch(refresh, tick())
 	case turnsMsg:
 		m.turns = msg.recent
 	case issueReadMsg, changesReadMsg:
@@ -1198,16 +1116,6 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.landTracker(msg)
 	case verdictMsg:
 		return m.landVerdict(msg)
-	case digestMsg:
-		m.digesting = false
-		switch {
-		case msg.err != nil:
-			m = m.say("digest failed: " + msg.err.Error())
-		case msg.d.Quiet:
-			m = m.say("no activity since " + msg.d.Since.Local().Format("15:04"))
-		default:
-			return m.say("new digest written"), m.listDigests(true)
-		}
 	case pastsMsg:
 		if m.taskPick.open && m.taskPick.resume {
 			m.taskPick.pasts, m.taskPick.roots, m.taskPick.read = msg.pasts, msg.roots, true
@@ -1294,9 +1202,7 @@ func (m model) apply(a action) (model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	// Going to another screen closes it too, in show, which asks tmux
-	// once for the zoom the screen wants.
-	if m.cockpit.open && closesCockpit(a.do) && a.do != showScreen && a.do != toggleScreen {
+	if m.cockpit.open && closesCockpit(a.do) {
 		m, out := m.closeCockpit()
 		m, cmd := m.apply(a)
 		return m, tea.Batch(out, cmd)
@@ -1372,16 +1278,6 @@ func (m model) apply(a action) (model, tea.Cmd) {
 			}
 		}
 		return m.say("left it running"), nil
-	case showScreen:
-		return m.show(screen(a.n))
-	case toggleScreen:
-		return m.show(1 - m.screen)
-	case writeDigest:
-		if m.digesting {
-			return m, nil
-		}
-		m.digesting = true
-		return m, m.runDigest // the footer says so while it runs
 	case refresh:
 		return m.askRefresh(true)
 	case move, moveTo:
@@ -1418,13 +1314,6 @@ func (m model) apply(a action) (model, tea.Cmd) {
 			}
 		}
 		return m.say("nothing needs you"), nil
-	case scrollDigest, scrollDigestTo:
-		if a.do == scrollDigest {
-			a.n += m.digestScroll
-		}
-		m.digestScroll = max(0, min(a.n, len(m.digestLines())-m.digestRows()))
-	case stepDigest:
-		return m, m.showDigest(m.digestIdx + a.n)
 	case fold:
 		return m.toggleFold(e), nil
 	case search:

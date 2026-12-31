@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -592,7 +590,7 @@ func fakeDeps(f *fakeMux) deps {
 // stagedModel is newTestModel inside the fake tmux: each interactive row's
 // claude runs in a window of its own, on the row's tty.
 func stagedModel(t testing.TB, f *fakeMux, rows ...fleet.Row) model {
-	m := newModel(fleet.Home{Dir: t.TempDir()}, "")
+	m := newModel(fleet.Home{Dir: t.TempDir()})
 	m.mux, m.self, m.session, m.exe = f, "%0", "ov", "overview"
 	m.deps = fakeDeps(f)
 	ttys := map[int]string{}
@@ -952,14 +950,14 @@ func TestTheListFollowsIntoAWindowWithNoEntry(t *testing.T) {
 	}
 }
 
-// The cockpit and the digests hold the list in its window, zoomed, and
+// The cockpit and the pickers that zoom hold the list in its window, zoomed, and
 // tmux keeps the zoom of a window it no longer shows. A client that goes
 // to another window has left them as surely as one that goes to another
 // pane: they close, the zoom ends, and the list follows.
 func TestAClientLeavingForAnotherWindowClosesWhatHeldTheList(t *testing.T) {
-	for _, key := range []string{"o", "d"} {
+	for _, key := range []string{"o", "R"} {
 		f := newFakeMux()
-		m := digestModel(t, f, 1)
+		m := stagedModel(t, f, row("s1", "red", "auth", 11))
 		other := f.add("ov", "ttys333")
 		m = relist(t, m, f)
 		m = pressSettled(t, m, key)
@@ -968,8 +966,8 @@ func TestAClientLeavingForAnotherWindowClosesWhatHeldTheList(t *testing.T) {
 		}
 		f.wander(other.ID)
 		m = relist(t, m, f)
-		if m.cockpit.open || m.screen != sessionsScreen || m.zoomWant() || !slices.Equal(f.zooms, []string{"%0 true", "%0 false"}) {
-			t.Errorf("%s: cockpit %v, screen %v, zooms %v", key, m.cockpit.open, m.screen, f.zooms)
+		if m.cockpit.open || m.taskPick.open || m.zoomWant() || !slices.Equal(f.zooms, []string{"%0 true", "%0 false"}) {
+			t.Errorf("%s: cockpit %v, picker %v, zooms %v", key, m.cockpit.open, m.taskPick.open, f.zooms)
 		}
 		if f.stage() != other.Window || f.current["ov"] != other.Window || f.focus != other.ID || f.zoomed("%0") {
 			t.Errorf("%s: the list is in %s, zoomed %v, and the session shows %s with the keyboard in %s", key, f.stage(), f.zoomed("%0"), f.current["ov"], f.focus)
@@ -1359,7 +1357,7 @@ func TestPropTheStageSettlesOnTheWantedPane(t *testing.T) {
 			}
 			rows = append(rows, r)
 		}
-		m := newModel(caseHome(t, root), "")
+		m := newModel(caseHome(t, root))
 		m.mux, m.self, m.session, m.exe = f, "%0", "ov", "overview"
 		m.deps = fakeDeps(f)
 		m = m.setPanes(f.panes, nil)
@@ -1556,7 +1554,7 @@ func TestPropHolderTextFillsThePane(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(t *rapid.T) {
 		rows, ttys := genStateRows(t)
-		m := newModel(caseHome(t, root), "")
+		m := newModel(caseHome(t, root))
 		m = update(m, rowsMsg{rows: rows, ttys: ttys})
 		w := rapid.IntRange(3, 200).Draw(t, "w")
 		h := rapid.IntRange(1, 60).Draw(t, "h")
@@ -2168,48 +2166,12 @@ func TestATerminalClosedMidSpawnLeavesNoDeadPanes(t *testing.T) {
 
 // When the first refresh fails, the holder says why instead of waiting.
 func TestTheHolderShowsAFirstRefreshThatFailed(t *testing.T) {
-	m := newModel(fleet.Home{Dir: t.TempDir()}, "")
+	m := newModel(fleet.Home{Dir: t.TempDir()})
 	m.deps = fakeDeps(nil)
 	m = update(m, rowsMsg{err: errors.New("claude agents --json: not found")})
 	text := ansi.Strip(m.holderText(60, 10))
 	if !strings.Contains(text, "claude agents --json: not found") || strings.Contains(text, "reading sessions") {
 		t.Fatalf("holder shows %q", text)
-	}
-}
-
-// Digests are listed and read in Cmds: the newest shows first, [ reads an
-// older one, and a new digest arriving leaves a reader of an older one
-// where they are.
-func TestDigestsAreReadInCmds(t *testing.T) {
-	m := newTestModel(t)
-	dir := filepath.Join(m.home.Dir, "overview", "digests")
-	write := func(name, text string) {
-		t.Helper()
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("1.md", "first")
-	write("2.md", "second")
-	m = settle(t, m, m.listDigests(true))
-	if m.digest != "second" || m.digestIdx != 1 {
-		t.Fatalf("digest %q at %d", m.digest, m.digestIdx)
-	}
-	m, cmd := press(m, "d", "[")
-	if m.digest != "second" {
-		t.Fatal("[ read the file inside Update")
-	}
-	m = settle(t, m, cmd)
-	if m.digest != "first" || m.digestIdx != 0 {
-		t.Fatalf("after [: digest %q at %d", m.digest, m.digestIdx)
-	}
-	write("3.md", "third")
-	m = settle(t, m, m.listDigests(false))
-	if m.digest != "first" || len(m.digests) != 3 {
-		t.Fatalf("a new digest moved the reader: %q of %d", m.digest, len(m.digests))
 	}
 }
 

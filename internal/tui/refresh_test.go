@@ -30,29 +30,33 @@ func batched(t *testing.T, cmd tea.Cmd) int {
 // for while one is out, with r or by something done, starts when that one
 // lands, since it may have read the sessions too early.
 func TestOneRefreshIsOutAtATime(t *testing.T) {
-	m := newModel(fleet.Home{Dir: t.TempDir()}, "")
+	m := newModel(fleet.Home{Dir: t.TempDir()})
 	m.deps = fakeDeps(newFakeMux())
 	now := time.Now()
 
-	// A tick's answer holds the next tick and the read of the digests,
-	// and a refresh when it starts one.
+	// A tick's answer holds the next tick, and a refresh when it starts
+	// one.
 	m, cmd := step(m, tickMsg(now))
-	if n := batched(t, cmd); !m.refreshing || n != 3 {
-		t.Fatalf("the first tick: refreshing %v, %d Cmds, want a refresh among 3", m.refreshing, n)
+	if n := batched(t, cmd); !m.refreshing || n != 2 {
+		t.Fatalf("the first tick: refreshing %v, %d Cmds, want a refresh among 2", m.refreshing, n)
 	}
 	for range 3 {
 		m, cmd = step(m, tickMsg(now))
-		if n := batched(t, cmd); !m.refreshing || m.refreshOwed || n != 2 {
-			t.Fatalf("a tick with a refresh out: refreshing %v, owed %v, %d Cmds, want 2 and no refresh", m.refreshing, m.refreshOwed, n)
+		if !m.refreshing || m.refreshOwed {
+			t.Fatalf("a tick with a refresh out: refreshing %v, owed %v", m.refreshing, m.refreshOwed)
 		}
+	}
+	// The next tick is all such a tick asks for.
+	if msg, ok := cmd().(tickMsg); !ok {
+		t.Fatalf("a tick with a refresh out asked for %T", msg)
 	}
 	m, cmd = step(m, rowsMsg{})
 	if m.refreshing || cmd != nil {
 		t.Fatalf("the refresh landed: refreshing %v, another Cmd %v", m.refreshing, cmd != nil)
 	}
 	m, cmd = step(m, tickMsg(now))
-	if n := batched(t, cmd); !m.refreshing || n != 3 {
-		t.Fatalf("the tick after it landed: refreshing %v, %d Cmds, want a refresh among 3", m.refreshing, n)
+	if n := batched(t, cmd); !m.refreshing || n != 2 {
+		t.Fatalf("the tick after it landed: refreshing %v, %d Cmds, want a refresh among 2", m.refreshing, n)
 	}
 
 	// r, and something done, while that one is out.
@@ -119,7 +123,7 @@ func TestARefreshWithoutTheProcessTableKeepsTheLastOne(t *testing.T) {
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho '[]'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m := newModel(fleet.Home{Dir: dir, Claude: fake}, "")
+	m := newModel(fleet.Home{Dir: dir, Claude: fake})
 	m.deps = fakeDeps(newFakeMux())
 	m = update(m, rowsMsg{rows: []fleet.Row{row("s1", "red", "auth", 11)}, ttys: map[int]string{11: "ttys011"}})
 	m.deps.psTable = func() ([]byte, error) { return nil, errors.New("ps: timed out after 30s") }

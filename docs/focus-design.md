@@ -84,8 +84,7 @@ pane, and nothing has to pretend.
   pane is not showing them (`apart` is false): before the pane's program
   has connected, in a window too short for it, and while the cockpit or
   the task picker has the list zoomed, since a zoom hides every other
-  pane. There the cursor walks on into the agents as before. The digests
-  zoom the list too, and show neither the list nor the agents.
+  pane. There the cursor walks on into the agents as before.
 
 Two panes of one program can each tell the view that the keyboard has
 come or gone, and the two reports of one move arrive in either order. So
@@ -178,8 +177,8 @@ to the cursor's entry.
   types beside the list, and the list stays there until the keyboard is
   back in it. Without the mark the list would go straight back to its
   cursor's window, and `Move` would take the client with it.
-- The cockpit, the task picker and the digests hold the list zoomed, and
-  tmux keeps the zoom of a window it no longer shows. `zoomLost` closes
+- The cockpit and the task picker hold the list zoomed, and tmux keeps
+  the zoom of a window it no longer shows. `zoomLost` closes
   them and ends the zoom, and the follow waits for that to land.
 - The window the list follows into is shown, so it has the terminal's
   size, and the window the list leaves may not. `plan` fits nothing for
@@ -245,8 +244,8 @@ to the cursor's entry.
   the keyboard is outside the view.
 - A split or a resize ends a window's zoom, and a pane that is being
   split off is not listed yet. So while a step on the agents' pane is
-  out (`agentsBusy`), the list does not move and the cockpit, the task
-  picker and the digests wait to zoom it.
+  out (`agentsBusy`), the list does not move and the cockpit and the task
+  picker wait to zoom it.
 - ctrl+[ and esc are two keys to tmux only when the terminal sends
   extended keys, so `overview-panels` binds both. Without them ctrl+[
   arrives as esc and leaves the mode in the pane that has the focus.

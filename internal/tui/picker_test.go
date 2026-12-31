@@ -347,7 +347,7 @@ func TestThePickerKeepsTheEndsOfLongPaths(t *testing.T) {
 func TestPropThePickerShowsTheEndOfTheQuery(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(t *rapid.T) {
-		m := newModel(caseHome(t, root), "")
+		m := newModel(caseHome(t, root))
 		m.deps = fakeDeps(nil)
 		w := rapid.IntRange(12, 200).Draw(t, "w")
 		m = update(m, tea.WindowSizeMsg{Width: w, Height: rapid.IntRange(3, 40).Draw(t, "h")})

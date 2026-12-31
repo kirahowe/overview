@@ -82,8 +82,6 @@ func (m model) View() string {
 	m.other = apart && m.inAgents
 	var body []string
 	switch {
-	case m.screen == digestScreen:
-		body = m.digestView()
 	case m.cockpit.open && !m.pick.open && !m.taskPick.open:
 		body = m.cockpitBody()
 	default:
@@ -1548,9 +1546,6 @@ func (m model) footer() string {
 			f.status = append(f.status, part{strings.TrimSpace("orchestrator not publishing " + m.ago(h.LastDigest)), red})
 		}
 	}
-	if m.digesting {
-		f.status = append(f.status, part{"writing a digest…", dim})
-	}
 	count := func() part { return part{" · " + searchCount(m.sections()), dim} }
 	switch {
 	case m.pick.open:
@@ -1578,13 +1573,6 @@ func (m model) footer() string {
 			f.hints = m.enterHint(e)
 		}
 		f.hints = append(f.hints, hint{"↑↓", "move"}, hint{"esc", "clear"})
-	case m.screen == digestScreen && m.note == "":
-		if place := m.digestPlace(); place != "" {
-			f.mode = []part{{place, dim}}
-		}
-		f.hints = []hint{{"esc", "list"}, {"j k", "scroll"}, {"[ ]", "older/newer"}, {"D", "write"}, {"?", "help"}}
-	case m.screen != sessionsScreen:
-		// A note on the digests: the list's search and panels are not here.
 	default:
 		if m.filter != "" {
 			f.mode, f.cut = []part{{"/", heading}, {m.filter, heading}, count()}, 1
@@ -1614,7 +1602,6 @@ type helpMode int
 const (
 	listMode    helpMode = iota // keyActions in the list
 	cockpitMode                 // keyActions with the cockpit open and the issues card lit
-	digestMode                  // keyActions on the digest screen
 	tmuxMode                    // tmux's panels key table, not the view
 	mouseMode                   // the mouse
 )
@@ -1647,7 +1634,6 @@ func helpSections() (left, right []helpSection) {
 			e("g G", "first / last"),
 			e("z", "fold / unfold group"),
 			e("/", "search, esc clears"),
-			e("1 2", "sessions / digests"),
 		}},
 		{"act", []helpEntry{
 			e("enter", "type in its session or terminal"),
@@ -1671,13 +1657,6 @@ func helpSections() (left, right []helpSection) {
 		}},
 	}
 	right = []helpSection{
-		{"digest", []helpEntry{
-			e("d", "open the digests"),
-			in(digestMode, "d esc", "back to the list"),
-			in(digestMode, "j k", "scroll"),
-			in(digestMode, "[ ]", "older / newer"),
-			e("D", "write one now"),
-		}},
 		{"mouse", []helpEntry{
 			in(mouseMode, "click", "select, twice to act"),
 			in(mouseMode, "wheel", "move / scroll"),

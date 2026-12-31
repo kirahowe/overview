@@ -401,20 +401,19 @@ func TestTheTitleSaysWhenTheHookIsMissing(t *testing.T) {
 func TestTheFooterSharesItsLine(t *testing.T) {
 	m := newTestModel(t, row("s1", "red", "auth", 11))
 	m = update(m, tea.WindowSizeMsg{Width: 60, Height: 20})
-	m.digesting = true
 	for _, c := range []struct {
 		name string
 		set  func(model) model
 		want []string
 		not  []string
 	}{
-		{"a note beside the digest", func(m model) model {
+		{"a long note", func(m model) model {
 			return m.say("only background sessions can be stopped here, not this one")
-		}, []string{"only background sess"}, []string{"writing a digest…  writing"}},
+		}, []string{"only background sess"}, nil},
 		{"a search", func(m model) model {
 			m.filtering, m.filter = true, "a long query that goes on and on"
 			return m
-		}, []string{"on and on▏", "↑↓ move", "esc clear"}, []string{"writing a digest"}},
+		}, []string{"on and on▏", "↑↓ move", "esc clear"}, nil},
 		{"the task picker", func(m model) model {
 			m.taskPick.open, m.taskPick.root = true, "/private/tmp/somewhere/deep/below/project"
 			return m
@@ -485,23 +484,6 @@ func TestTheFooterSaysHowTheOrchestratorFails(t *testing.T) {
 	lines := screenText(m)
 	if foot := lines[len(lines)-1]; strings.Contains(foot, "orchestrator") {
 		t.Errorf("the footer of a healthy orchestrator is %q", foot)
-	}
-}
-
-// A note on the digests screen shows alone: the list's search and the
-// panels mode belong to the sessions screen.
-func TestADigestNoteLeavesTheListsSearchOut(t *testing.T) {
-	m := newTestModel(t, row("s1", "red", "auth", 11), row("s2", "red two", "auth", 12))
-	m.filter, m.panels = "red", true
-	m.screen = digestScreen
-	m = m.say("digest failed: boom")
-	foot := ansi.Strip(m.footer())
-	if !strings.Contains(foot, "digest failed: boom") || strings.Contains(foot, "/red") || strings.Contains(foot, "panels") {
-		t.Fatalf("footer %q", foot)
-	}
-	m.screen = sessionsScreen
-	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "/red") || !strings.Contains(foot, "panels") {
-		t.Fatalf("on the sessions screen: footer %q", foot)
 	}
 }
 

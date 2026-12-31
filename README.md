@@ -312,9 +312,8 @@ The footer shows the keys for where the keyboard is, or a note when
 overview has something to say. A note stays until the next key or click
 that does something, or for six seconds. The wheel leaves it. A newer
 note replaces it. The footer starts with what runs in the background:
-the orchestrator when it is off, silent or not publishing, and a digest
-while one is being written. When the line is short these give way first, the digest
-before the orchestrator, then the end of a note. The first two keys
+the orchestrator when it is off, silent or not publishing. When the line
+is short this gives way first, then the end of a note. The first two keys
 always keep their room, a search keeps its input, and a long path is
 cut from the left.
 
@@ -346,8 +345,7 @@ closing also ends tmux's zoom, but the cockpit stays open and zooms
 again; a list left alone in its window fills it without a zoom. While
 the cockpit is open the list stays in its window, and the cards follow
 the cursor. `enter`, `c`, `t` and `v` close it first, then do what they
-always do. `s` replaces it with the task picker, which keeps the zoom,
-and `d` with the digests, which keep it too.
+always do. `s` replaces it with the task picker, which keeps the zoom.
 
 The cockpit shows the project's root and the kind of repository, its
 sessions and terminals, its uncommitted changes, most changed first, and
@@ -429,8 +427,8 @@ window you went to. That window stays the one shown and the keyboard
 stays in the pane you landed in, so what you type there meanwhile reaches
 it. The cursor goes to that window's session or terminal. In a window
 with no entry in the list, such as the one the details pane waits in, the
-cursor stays where it was. A cockpit, a task picker or the digests close
-first, as they do when you go to another pane.
+cursor stays where it was. A cockpit or a task picker closes first,
+as it does when you go to another pane.
 
 When Claude, or a terminal's shell, exits and the list was its only
 neighbour, the list takes the keyboard and moves on to the next entry.
@@ -495,9 +493,7 @@ session's changes, as the next section describes. `c` starts a new session
 at the root of the selected entry's project, or where overview was started
 when the list is empty, shows it on the right and moves the keyboard into
 it, with no prompt. `t` does the same with a terminal. `R` resumes a past
-session, as described below. `d` opens the digests, as described below, and `1` and `2` go to the list and the digests
-directly. `D` writes a new digest from either.
-`r` refreshes the list now rather than waiting for the next tick. `o` opens the cockpit, and `m`
+session, as described below. `r` refreshes the list now rather than waiting for the next tick. `o` opens the cockpit, and `m`
 in its issues card gives an issue a verdict, as described above. `q` detaches, leaving the view and its
 sessions running. No key quits the view, since it is the point of the
 app; running `overview` again restarts it in place when it needs to.
@@ -565,30 +561,11 @@ Claude Code lists it. When that session has started running since the
 picker opened, `enter` moves the cursor to it instead. `esc` closes the
 picker.
 
-`d` opens the digests as a page. Like the cockpit, it zooms the list's
-pane to fill its window, and it draws the newest digest in a column in
-the middle of it, at most 96 cells wide. The rule along the top says when
-the digest looked at the sessions, how long ago it was written, and its
-place among the digests kept. Each section starts with a rule of its own
-that has its title and how many items it holds. An item starts with a
-mark, `!` for one that needs you, `✓` for one that is finished and `●`
-for one in progress, then its session and project, with how long it has
-waited at the right. The issue is on the next line. What you are asked to
-do follows an arrow, in bold, and the reason and any other lines come
-under it. A digest written before items had a `Do:` line shows each
-session's paragraph apart, its first sentence on a line of its own.
-`j` and `k` scroll, `g` and `G` go to the top and the end, and `ctrl+d`,
-`ctrl+u` and the wheel move faster. The footer says how many lines are
-below. `[` and `]`, or `h` and `l`, step through older digests. `d` or
-`esc` goes back to the list and ends the zoom, and so does going to
-another pane.
-
 The mouse works too. A click selects a session and puts the keyboard in
 the list, or in the agents' pane when the row is there, a double click
 moves the keyboard into the session as `enter`
 does, and the wheel moves through the list, or the agents when it is over
-their pane, and
-scrolls the digests. A click also closes help and cancels a stop. tmux has
+their pane. A click also closes help and cancels a stop. tmux has
 the mouse on, so a click on a pane focuses it, and you can drag the borders
 between panes. The list keeps the width you drag it to, in every window it
 moves into and when the terminal is resized. It stays at least 24 columns

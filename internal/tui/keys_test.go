@@ -76,7 +76,6 @@ func TestHelpMatchesTheKeyHandler(t *testing.T) {
 			func(m model) model { m.cockpit.open = true; return m },
 			func(m model) model { m.cockpit.open, m.cockpit.issues = true, true; return m },
 		},
-		digestMode: {func(m model) model { m.screen = digestScreen; return m }},
 	}
 	handled := func(mode helpMode, k string) bool {
 		for _, set := range setups[mode] {

@@ -450,14 +450,6 @@ type changeInfo struct {
 	files   []fileStat
 }
 
-// agoPhrase is an age from Ago as a phrase: "3m ago", or "just now".
-func agoPhrase(age string) string {
-	if age == "now" {
-		return "just now"
-	}
-	return age + " ago"
-}
-
 // shownFiles is how many files a changes card lists before it says how
 // many more there are.
 const shownFiles = 6

@@ -36,7 +36,7 @@ func navModel(t *testing.T, f *fakeMux) model {
 
 // The view starts with the keys in the list, where j moves the cursor.
 func TestTheKeysStartInTheList(t *testing.T) {
-	m := newModel(fleet.Home{}, "")
+	m := newModel(fleet.Home{})
 	if m.panels || m.cockpit.issues || !m.listHasKeys() {
 		t.Fatalf("at the start: panels %v, issues %v", m.panels, m.cockpit.issues)
 	}

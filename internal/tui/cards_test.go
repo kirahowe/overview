@@ -258,15 +258,6 @@ func TestIssuesCardSaysWhyTheReadFailed(t *testing.T) {
 	}
 }
 
-func TestAgesReadAsPhrases(t *testing.T) {
-	if got := agoPhrase("now"); got != "just now" {
-		t.Errorf("agoPhrase(now) = %q", got)
-	}
-	if got := agoPhrase("3m"); got != "3m ago" {
-		t.Errorf("agoPhrase(3m) = %q", got)
-	}
-}
-
 // A project whose .git is no repository says so in a few words, without
 // git's message, under Uncommitted.
 func TestTheChangesCardSaysShortlyWhyGitFailed(t *testing.T) {
