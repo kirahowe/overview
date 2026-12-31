@@ -18,7 +18,7 @@ import (
 var keyPool = []string{
 	"j", "k", "g", "G", "n", "N", "/", "esc", "enter", "x", "y", "d", "1", "2", "?",
 	"tab", "l", "h", "r", "D", "ctrl+d", "ctrl+u", " ", "backspace", "down", "up",
-	"[", "]", "c", "t", "a", "z", "o", "left", "right",
+	"[", "]", "c", "t", "a", "z", "o", "left", "right", "s", "R",
 }
 
 var typeable = []string{"a", "e", "o", "r", "b", "f", "w", "x", "A", " ", "u"}
@@ -181,8 +181,8 @@ func TestStateMachine(t *testing.T) {
 				case before.confirm != "" || before.help:
 					// A click closes an overlay as esc does.
 					ref, _ = press(before, "esc")
-				case before.screen == digestScreen, y >= lh, before.pick.open:
-					ref = before
+				case before.screen == digestScreen, y >= lh, before.pick.open, before.taskPick.open:
+					ref = before // the footer, or a picker drawn over the list
 				case before.cockpit.open && !before.inCockpitList(x):
 					ref = before // a click on the cockpit's cards
 				default:
@@ -232,7 +232,8 @@ func TestStateMachine(t *testing.T) {
 				// is three lines of scrolling.
 				ref := before
 				switch {
-				case before.confirm != "" || before.help, before.pick.open && before.screen == sessionsScreen,
+				case before.confirm != "" || before.help,
+					(before.pick.open || before.taskPick.open) && before.screen == sessionsScreen,
 					before.screen == sessionsScreen && y >= before.listHeight(),
 					before.screen == sessionsScreen && before.cockpit.open && !before.inCockpitList(x):
 				case before.screen == digestScreen:

@@ -45,11 +45,26 @@ model of it is wrong. AGENTS.md asks for that before either changes.
 
 ## Acceptance criteria
 
-- [ ] The Log says whether the click handling or the property was wrong, and why
-- [ ] The command in Context passes at 50000 cases
-- [ ] A named regression test covers both clicks: on a row in the agents panel and on a project heading
-- [ ] `scripts/check` passes
+- [x] The Log says whether the click handling or the property was wrong, and why
+  - Receipt: The 2026-12-30 entry in this Log
+- [x] The command in Context passes at 50000 cases
+  - Receipt: go test ./internal/tui -run 'TestStateMachine$' -rapid.checks=50000 -rapid.nofailfile -count=1: ok, 193.7s
+- [x] A named regression test covers both clicks: on a row in the agents panel and on a project heading
+  - Receipt: TestClickOnTheResumePickerLeavesTheListAlone in internal/tui/model_test.go clicks project:/w/alpha and agents/s1, under the picker and with it closed
+- [x] `scripts/check` passes
+  - Receipt: scripts/check: ok (staticcheck skipped, not installed)
 
 ## Plan
 
 ## Log
+
+2026-12-30: The property was wrong and the click handling was right. In
+both saved cases an overlay was open when the search action ran, so its
+`/` only closed the overlay and the letters of the query ran as commands.
+A capital R in the query opened the resume picker, which is drawn over
+the list, and a click there rightly does not reach the row underneath.
+The test's model of a click knew about the add-project picker
+(`before.pick.open`) but not this one (`before.taskPick.open`), so it
+expected the hidden row to be selected. The model now covers both
+pickers, for clicks and the wheel. `s` and `R` are also in the key pool,
+so ordinary runs open these pickers without needing a lucky query.

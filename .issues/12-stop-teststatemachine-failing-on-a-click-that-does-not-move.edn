@@ -1,6 +1,6 @@
 {:id 12
  :title "Stop TestStateMachine failing on a click that does not move the cursor"
- :status :inbox
+ :status :review
  :type :bug
  :priority :p2
  :created "2026-12-30"

@@ -306,6 +306,33 @@ func TestClickClosesOverlays(t *testing.T) {
 	}
 }
 
+// The resume picker is drawn over the list, so a click on it must not
+// reach the row underneath. Over an open overlay, "/" only closes it, and
+// an R typed after that opens the picker instead of joining a search.
+func TestClickOnTheResumePickerLeavesTheListAlone(t *testing.T) {
+	const project, agent = "project:/w/alpha", "agents/s1"
+	r := row("s1", "red", "auth", 11)
+	r.Cwd = "/w/alpha"
+	for _, id := range []string{project, agent} {
+		m := newTestModel(t, r)
+		y := shownLine(m, id)
+		if y < 0 {
+			t.Fatalf("%s is not on the screen", id)
+		}
+		m, _ = press(m, "?", "/", "R")
+		if !m.taskPick.open || m.filtering {
+			t.Fatalf("picker open %v, filtering %v", m.taskPick.open, m.filtering)
+		}
+		if m, _ = mouseClick(m, 1, y); m.sel != "s1" || !m.taskPick.open {
+			t.Fatalf("a click over %s: cursor on %s, picker open %v", id, m.sel, m.taskPick.open)
+		}
+		m, _ = press(m, "esc")
+		if m, _ = mouseClick(m, 1, y); m.sel != id {
+			t.Fatalf("with the picker closed, a click on %s left the cursor on %s", id, m.sel)
+		}
+	}
+}
+
 func TestCopyRunsAsACommand(t *testing.T) {
 	var got string
 	m := newTestModel(t, row("s1", "red", "auth", 11))
