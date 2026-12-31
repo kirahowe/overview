@@ -11,14 +11,9 @@
 | [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 | [8](8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md) | Keep a session beside the list when you rename it into a folded group | bug | P3 |
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
+| [15](15-re-record-the-readme-demo-without-the-digest.md) | Re-record the README demo without the digest | chore | P3 |
 
-### Ready
-
-| ID | Title | Type | Priority |
-| --- | --- | --- | --- |
-| [5](5-stop-the-digest-round-trip-property-failing-on-a-session.md) | Stop the digest round-trip property failing on a session named do | bug | P2 |
-
-### In progress
+### Review
 
 | ID | Title | Type | Priority |
 | --- | --- | --- | --- |
@@ -39,4 +34,6 @@
 
 ## Dropped
 
-_none_
+| ID | Title | Type | Priority |
+| --- | --- | --- | --- |
+| [5](5-stop-the-digest-round-trip-property-failing-on-a-session.md) | Stop the digest round-trip property failing on a session named do | bug | P2 |

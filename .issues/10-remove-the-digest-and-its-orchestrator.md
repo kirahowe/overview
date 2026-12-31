@@ -25,11 +25,17 @@ Issue #5 (the digest round-trip property failing on a session named
 
 ## Acceptance criteria
 
-- [ ] `overview digest`, `overview orchestrator` and the TUI's `d` page are gone, with their code and tests
-- [ ] The launchd and systemd scripts for the orchestrator are gone, or keep only what something else still needs
-- [ ] README, AGENTS.md and the e2e description no longer mention the digest or the orchestrator
-- [ ] Upgrading leaves no broken agent: the release notes say how to remove an installed orchestrator agent (`scripts/launchd remove <home>`)
-- [ ] `scripts/check` and `scripts/e2e` pass
+- [x] `overview digest`, `overview orchestrator` and the TUI's `d` page are gone, with their code and tests
+  - Receipt: `overview digest` answers "unknown command"; d, D, 1 and 2 did nothing in the demo fleet; no Go file mentions the orchestrator
+- [x] The launchd and systemd scripts for the orchestrator are gone, or keep only what something else still needs
+  - Receipt: scripts/launchd and scripts/systemd deleted; scripts/release built all four tarballs and a formula that passes ruby -c, in a throwaway clone
+- [x] README, AGENTS.md and the e2e description no longer mention the digest or the orchestrator
+  - Receipt: grep -i "digest\|orchestrat" README.md AGENTS.md finds nothing
+- [x] Upgrading leaves no broken agent: the release notes say how to remove an installed orchestrator agent (`scripts/launchd remove <home>`)
+  - Receipt: Text under "For the release notes" in this Log, with raw commands since the scripts no longer ship
+- [x] `scripts/check` and `scripts/e2e` pass
+  - Receipt: scripts/check: ok (staticcheck skipped, not installed)
+  - Receipt: scripts/e2e: ok, 72.7s
 
 ## Plan
 
@@ -39,3 +45,42 @@ Issue #5 (the digest round-trip property failing on a session named
   in the release tarballs. Removing them means changing the `cp` line in
   `scripts/release` and the `pkgshare.install` line in
   `packaging/overview.rb.tmpl`, or the release and the install fail.
+- 2026-12-30: done in two commits, the page and then the orchestrator.
+  `activity` and `publish` went too, since only the orchestrator used
+  them, and so did `--every`, `--model`, `--orchestrator-dir` and the
+  `orchestrator_dir` config key. The README's gif still shows the
+  digest until it is recorded again, which has an issue of its own.
+
+### For the release notes
+
+The digest and its orchestrator are gone. If you ran the orchestrator,
+stop it before you upgrade:
+
+```
+overview orchestrator stop --home <home>
+```
+
+If you have upgraded already, find it as `overview-orchestrator` in
+`claude agents` and run `claude stop <id>`.
+
+Then remove the timer that restarted it. The scripts that did this no
+longer ship, so on macOS run:
+
+```
+launchctl bootout gui/$(id -u)/local.overview.orchestrator.<name>
+rm ~/Library/LaunchAgents/local.overview.orchestrator.<name>.plist
+```
+
+On Linux run:
+
+```
+systemctl --user disable --now overview-orchestrator-<name>.timer
+rm ~/.config/systemd/user/overview-orchestrator-<name>.{service,timer}
+systemctl --user daemon-reload
+```
+
+`<name>` is `work` for `~/.claude-work`, and `.claude` for `~/.claude`.
+
+Delete any `orchestrator_dir` line from overview's config file.
+overview stops with an unknown key error while it is there. Old digests
+stay in `<home>/overview/digests/` and are safe to delete.

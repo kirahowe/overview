@@ -54,3 +54,5 @@ the generator should not draw those names.
 - 2026-11-14: filed from the session that changed the link reader. The
   failure and the shrunk case above are from that session. Nothing was
   changed, and no `.fail` seed was kept.
+- 2026-12-30: dropped. #10 removed the digest, its parser and this
+  property, so nothing is left to fix.

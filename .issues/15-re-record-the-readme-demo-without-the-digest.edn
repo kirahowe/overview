@@ -1,0 +1,11 @@
+{:id 15
+ :title "Re-record the README demo without the digest"
+ :status :inbox
+ :type :chore
+ :priority :p3
+ :created "2026-12-30"
+ :updated "2026-12-30"
+ :tags #{}
+ :blocked-by #{}
+ :related #{}
+ :details "15-re-record-the-readme-demo-without-the-digest.md"}
