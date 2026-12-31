@@ -1426,10 +1426,9 @@ type part struct {
 // footerSpec is what the footer has to say, before it is fitted to a
 // width.
 type footerSpec struct {
-	status []part // what runs in the background, most important first
-	mode   []part // where the keyboard is: a search, a picker, the panels mode
-	cut    int    // the mode part cut from its left when the line is short, -1 for none
-	note   string // what the view has to say, in place of the hints
+	mode []part // where the keyboard is: a search, a picker, the panels mode
+	cut  int    // the mode part cut from its left when the line is short, -1 for none
+	note string // what the view has to say, in place of the hints
 	// notePath is a directory named in note, cut from its left before
 	// the note is cut at its end, so the message keeps its words.
 	notePath   string
@@ -1443,9 +1442,8 @@ const minHints = 2
 // layFooter fits a footer into w cells. The mode always shows, cut from
 // the left of its cut part when it must be, so a search keeps its input
 // and a long path its last directories. The first minHints hints keep
-// their room. Status goes first when the line is short, the least
-// important first, then the note is cut at its end, then the cut part
-// of the mode, and a note that still does not fit goes.
+// their room. When the line is short the note is cut at its end first,
+// then the cut part of the mode, and a note that still does not fit goes.
 func layFooter(f footerSpec, w int) string {
 	hintsW := func(hs []hint) int {
 		n := 0
@@ -1464,11 +1462,8 @@ func layFooter(f footerSpec, w int) string {
 		}
 		return b.String()
 	}
-	plain := func(status []part, note string) []string {
+	plain := func(note string) []string {
 		var out []string
-		for _, p := range status {
-			out = append(out, p.text)
-		}
 		if mt := modeText(); mt != "" {
 			out = append(out, mt)
 		}
@@ -1482,21 +1477,18 @@ func layFooter(f footerSpec, w int) string {
 	if keep := f.hints[:min(minHints, len(f.hints))]; len(keep) > 0 {
 		room -= hintsW(keep) + 2
 	}
-	status, note := f.status, f.note
-	for len(status) > 0 && width(plain(status, note)) > room {
-		status = status[:len(status)-1]
-	}
-	if over := width(plain(status, note)) - room; over > 0 && f.notePath != "" {
+	note := f.note
+	if over := width(plain(note)) - room; over > 0 && f.notePath != "" {
 		if i := f.notePathAt; i >= 0 && strings.HasPrefix(note[min(i, len(note)):], f.notePath) {
 			pw := ansi.StringWidth(f.notePath)
 			note = note[:i] + keepEnd(f.notePath, max(pw-over, 2)) + note[i+len(f.notePath):]
 		}
 	}
-	if over := width(plain(status, note)) - room; over > 0 && note != "" {
+	if over := width(plain(note)) - room; over > 0 && note != "" {
 		keep := max(ansi.StringWidth(note)-over, 2)
 		note = ansi.Truncate(note, keep, "…")
 	}
-	if over := width(plain(status, note)) - room; over > 0 && f.cut >= 0 && f.cut < len(f.mode) && f.mode[f.cut].text != "" {
+	if over := width(plain(note)) - room; over > 0 && f.cut >= 0 && f.cut < len(f.mode) && f.mode[f.cut].text != "" {
 		c := f.mode[f.cut].text
 		keep := max(ansi.StringWidth(c)-over-1, 0)
 		// A wide glyph that straddles the cut is kept whole, which can
@@ -1504,19 +1496,16 @@ func layFooter(f footerSpec, w int) string {
 		for {
 			rest := ansi.TruncateLeft(c, ansi.StringWidth(c)-keep, "")
 			f.mode[f.cut].text = "…" + rest
-			if keep == 0 || width(plain(status, note)) <= room {
+			if keep == 0 || width(plain(note)) <= room {
 				break
 			}
 			keep--
 		}
 	}
-	if width(plain(status, note)) > room {
+	if width(plain(note)) > room {
 		note = "" // too little of it would show to be read
 	}
 	var lead []string
-	for _, p := range status {
-		lead = append(lead, p.style.Render(p.text))
-	}
 	if modeText() != "" {
 		var b strings.Builder
 		for _, p := range f.mode {
@@ -1530,22 +1519,10 @@ func layFooter(f footerSpec, w int) string {
 	return hintLine(lead, f.hints, w)
 }
 
-// footer is the last line: what runs in the background, where the
-// keyboard is, and then the note when there is one, and otherwise the
-// keys for what is selected.
+// footer is the last line: where the keyboard is, and then the note when
+// there is one, and otherwise the keys for what is selected.
 func (m model) footer() string {
 	f := footerSpec{cut: -1, note: m.note, notePath: m.notePath, notePathAt: m.notePathAt}
-	if w := m.world(); w.Loaded && w.RefreshErr == nil {
-		switch h := m.world().Orchestrator; {
-		case !h.Running:
-			f.status = append(f.status, part{"orchestrator off", red})
-		case h.Stale:
-			f.status = append(f.status, part{"orchestrator silent " + m.ago(h.LastCheck), red})
-		case h.Behind:
-			// It ticks, and no digest comes of it.
-			f.status = append(f.status, part{strings.TrimSpace("orchestrator not publishing " + m.ago(h.LastDigest)), red})
-		}
-	}
 	count := func() part { return part{" · " + searchCount(m.sections()), dim} }
 	switch {
 	case m.pick.open:

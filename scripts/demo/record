@@ -151,108 +151,12 @@ in that minute. We send once and give up.
                   id (or (re-find #"\d+" out) (throw (ex-info (str "no id in " out) {})))]
               (when details
                 (spit (str/trim (issues! "details" id)) details))
-              (when (not= status "inbox") (issues! "set" id "status" "ready"))
-              (when (#{"start" "review"} status) (issues! "start" id))
+              (when (not= status "inbox") (issues! "set" id "status" "ready" "--force"))
+              (when (#{"start" "review"} status) (issues! "start" id "--force"))
               (when (= status "review") (issues! "review" id "--force"))))))
       (git! root "add" "-A")
       (git! root "commit" "-q" "-m" "Start")))
   (write-files! (str (fs/path work "payments-api")) rounding-change))
-
-;; ------------------------------------------------------------------ digests
-
-(def digest-now
-  "## Needs your attention
-
-- **payments-api-7f3a** (payments-api): The ledger migration is waiting on your approval
-  - Do: Approve `psql -f migrations/0042_ledger.sql` in the session
-  - Why: It writes to the dev database, so it asked first.
-- **web-dashboard-91c2** (web-dashboard): The React 19 upgrade stopped on a question about the legacy reports pages
-  - Do: Say whether to convert the class components to hooks now or keep them behind a compat shim
-- **payments-api-2b8e** (payments-api): The tax rounding fix is ready for review as payments-api#2
-  - Do: Review it with `v` and approve or send it back
-
-## Finished
-
-- **docs-site-4d10** (docs-site): Wrote the onboarding guide, six pages, all links checked
-
-## In progress
-
-- **web-dashboard-c37a** (web-dashboard): Dark mode toggle, theme tokens done, settings panel next
-- **infra-88f1** (infra): Rotating the staging TLS certificates before Friday's expiry
-- **ml-evals-5e02** (ml-evals): Retrieval prompt v7 is through 244 of 400 eval cases, ahead of v6 so far
-")
-
-(def digest-before
-  "## Finished
-
-- **docs-site-4d10** (docs-site): Drafted the setup page of the onboarding guide
-
-## In progress
-
-- **payments-api-7f3a** (payments-api): Moving invoices onto the ledger table
-- **ml-evals-5e02** (ml-evals): Started the eval run for retrieval prompt v7
-")
-
-;; What `D` writes during the recording: the stand-in claude answers the
-;; digest's prompt with this, which tells what the storyboard did.
-(def digest-next
-  "## Needs your attention
-
-- **infra-88f1** (infra): The staging certificate swap is waiting on your approval
-  - Do: Approve `terraform apply -target=module.staging_tls` in the session
-  - Why: It replaces the certificates staging serves right now.
-- **payments-api-2b8e** (payments-api): Your rounding note is answered, and the fix uses banker's rounding now
-  - Do: Read the reply with `v`, resolve the note with `x`, then approve payments-api#2
-
-## Finished
-
-- **payments-api-7f3a** (payments-api): Applied the ledger migration, and all 214 tests pass
-  - Do: Check the backfill numbers before the old invoice_lines columns go
-- **docs-site-4d10** (docs-site): Wrote the onboarding guide, six pages, all links checked
-
-## In progress
-
-- **web-dashboard-91c2** (web-dashboard): Converting the legacy reports pages to hooks, one commit per page
-- **payments-api-c41d** (payments-api): Adding idempotency keys to POST /charges for payments-api#3
-- **web-dashboard-c37a** (web-dashboard): Dark mode toggle, settings panel under way
-- **ml-evals-5e02** (ml-evals): Retrieval prompt v7 scores 0.82 against v6's 0.74, 301 of 400 cases in
-")
-
-(defn stamp [ms]
-  (.format (java.time.format.DateTimeFormatter/ofPattern "EEE d MMM HH:mm")
-           (.atZone (java.time.Instant/ofEpochMilli ms) (java.time.ZoneId/systemDefault))))
-
-(defn file-stamp [ms]
-  (.format (java.time.format.DateTimeFormatter/ofPattern "yyyyMMdd-HHmmss")
-           (.atZone (java.time.Instant/ofEpochMilli ms) (java.time.ZoneId/systemDefault))))
-
-(defn write-digests! []
-  (let [d (fs/path home "overview" "digests")]
-    (fs/create-dirs d)
-    (doseq [[minutes body] [[75 digest-before] [8 digest-now]]]
-      (let [ms (ago minutes)
-            f (str (fs/path d (str (file-stamp ms) ".md")))]
-        (spit f (str "# " (stamp ms) "\n\n" body))
-        (fs/set-last-modified-time f ms)))
-    (spit (str (fs/path home "overview" "digest-cursor")) (str (iso (ago 8)) "\n"))
-    (spit (str (fs/path home "demo" "digest-next.md")) digest-next)))
-
-;; The orchestrator is a listed background session with a process, which
-;; is all the footer asks of it. A sleep stands in for its process.
-(defn fake-orchestrator! []
-  (let [proc (p/process {:out :discard :err :discard} "sleep" "86400")
-        pid (.pid (:proc proc))
-        live (fs/path home "demo" "live")]
-    (fs/create-dirs live)
-    (spit (str (fs/path live "orchestrator.json"))
-          (json/generate-string {:pid pid :cwd (str (fs/path root "orchestrator")) :kind "background"
-                                 :id "orch1" :sessionId "orchestrator" :name "overview-orchestrator"
-                                 :status "idle" :state "idle" :startedAt (ago 300)}))
-    (spit (str (fs/path home "overview" "orchestrator.json"))
-          (json/generate-string {:session_id "orchestrator" :every 3600000000000 :model "sonnet"
-                                 :started_at (iso (ago 300))}))
-    (spit (str (fs/path home "overview" "orchestrator-heartbeat")) (str (iso (ago 4)) "\n"))
-    pid))
 
 ;; ------------------------------------------------------------------ tmux
 
@@ -292,19 +196,17 @@ set -g window-status-current-format ''
 (defn up! []
   (when (fs/exists? root)
     (throw (ex-info (str root " exists; record up makes it fresh") {})))
-  (doseq [d [config work (fs/path home "demo") (fs/path root "bin") (fs/path root "orchestrator")]]
+  (doseq [d [config work (fs/path home "demo") (fs/path root "bin")]]
     (fs/create-dirs d))
   (println "building overview")
   (sh! {:dir (str repo)} "go" "build" "-o" (str (fs/path root "bin" "overview")) ".")
   (fs/copy (fs/path here "scenes.edn") (fs/path home "demo" "scenes.edn"))
   (println "making projects")
   (make-projects!)
-  (write-digests!)
-  (let [orch (fake-orchestrator!)
-        inner (str "ovdemo-" tag)
+  (let [inner (str "ovdemo-" tag)
         outer (str "ovdemo-term-" tag)
         ov (str (fs/path root "bin" "overview"))]
-    (spit state-file (pr-str {:inner inner :outer outer :orch orch}))
+    (spit state-file (pr-str {:inner inner :outer outer}))
     ;; A dev server for the terminals: `vite` by name, sleeping by nature.
     (fs/copy "/bin/sleep" (fs/path root "bin" "vite"))
     ;; A copied system binary is killed on launch until it is signed again.
@@ -327,7 +229,7 @@ set -g window-status-current-format ''
            "-x" (str cols) "-y" (str rows) "-c" work
            "env" "-u" "TMUX" (str "HOME=" user-home) ov "--config" config)
     (wait-for "the view" #(view-ready? inner))
-    (spit state-file (pr-str {:inner inner :outer outer :orch orch
+    (spit state-file (pr-str {:inner inner :outer outer
                               :paths (vec (for [s [inner outer]]
                                             (str/trim (tmux! s "display-message" "-p" "#{socket_path}"))))}))
     (let [sorted (sort-by #(- (:started-ago %)) (filter :project (:scenes scenes)))]
@@ -338,7 +240,7 @@ set -g window-status-current-format ''
         (Thread/sleep 150))
       (tmux! inner "new-window" "-d" "-t" "=overview-demo:" "-c" (str (fs/path work "web-dashboard"))
              (str (fs/path root "bin" "dev-server")))
-      (wait-for "every session listed" #(>= (count (listed)) (inc (count sorted)))))
+      (wait-for "every session listed" #(>= (count (listed)) (count sorted))))
     (Thread/sleep 3000)
     ;; The cursor on the first session, and the list wide enough for whole
     ;; titles. The view keeps a width only once it has seen it beside a
@@ -414,9 +316,6 @@ set -g window-status-current-format ''
     (beat "s" "start a session on an issue" (k "s") (w 1.2) (t "idem") (w 2.2))
     (beat "enter" "it starts with a prompt that names the issue, and gets its title" (k "Enter") (w 5))
     (beat "ctrl+[" "back to the list" (k "C-[") (w 1.2))
-    (beat "d" "the digest: what needs you, what finished, what is still going. A background session writes one each hour" (k "d") (w 4))
-    (beat "D" "or write one now, from the transcripts since the last" (k "D") (w 5) (ks 0.5 "j" "j" "j" "j") (w 2))
-    (beat "esc" "back to the fleet" (k "Escape") (w 2))
     (beat nil "overview: every Claude session, what needs you first, and never a mouse" (w 4))))
 
 ;; One Dark, to match the view's default theme: background, foreground,
@@ -485,17 +384,13 @@ set -g window-status-current-format ''
                   (str "ov-" (apply str (map #(format "%02x" (bit-and % 0xff)) (take 6 sum))) ".sock")))))
 
 (defn down! []
-  (let [{:keys [inner outer orch paths]} (state)]
+  (let [{:keys [inner outer paths]} (state)]
     (doseq [[sock session path] [[inner "overview-demo" (first paths)] [outer nil (second paths)]]]
       (let [path (or path "")]
         (tmux sock "kill-server")
         (when (= (str (fs/file-name path)) sock)
           (fs/delete-if-exists path)
           (when session (fs/delete-if-exists (agents-socket path session))))))
-    ;; The orchestrator's stand-in, by the pid saved when it started.
-    (let [ps (:out (p/sh "ps" "-o" "command=" "-p" (str orch)))]
-      (when (str/starts-with? (str/trim ps) "sleep 86400")
-        (p/sh "kill" (str orch))))
     (println "stopped the sandbox's servers")))
 
 (case cmd

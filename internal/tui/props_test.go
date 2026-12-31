@@ -70,7 +70,7 @@ func genRow(t *rapid.T, id string) fleet.Row {
 		LastReply:  rapid.SampledFrom(replies).Draw(t, "reply"),
 	}
 	r.SessionID = id
-	r.Name = rapid.SampledFrom([]string{"red-fox", "Blue-owl", "overview-orchestrator", "quiet-elk", ""}).Draw(t, "name")
+	r.Name = rapid.SampledFrom([]string{"red-fox", "Blue-owl", "quiet-elk", ""}).Draw(t, "name")
 	r.Cwd = rapid.SampledFrom(cwds).Draw(t, "cwd")
 	r.PID = rapid.IntRange(0, 3).Draw(t, "pid")
 	if rapid.IntRange(0, 9).Draw(t, "kind") == 0 {
@@ -169,10 +169,7 @@ func TestPropEveryMatchAppearsOnce(t *testing.T) {
 		}
 		for i := rapid.IntRange(0, 10).Draw(t, "n"); i > 0; i-- {
 			r, used := tokenRow(t, fmt.Sprintf("s%02d", i))
-			if rapid.IntRange(0, 9).Draw(t, "orch") == 0 {
-				r.Name = fleet.OrchestratorName
-			}
-			hit := r.Name != fleet.OrchestratorName
+			hit := true
 			for _, term := range terms {
 				hit = hit && used[term]
 			}
@@ -1716,9 +1713,6 @@ func TestPropTheFooterKeepsItsModeAndHints(t *testing.T) {
 	word := rapid.StringMatching(`([a-z/日][a-z/ 日]{0,38}[a-z/日])?`)
 	rapid.Check(t, func(t *rapid.T) {
 		var f footerSpec
-		for _, s := range rapid.SliceOfN(word, 0, 3).Draw(t, "status") {
-			f.status = append(f.status, part{text: s})
-		}
 		mode := rapid.SliceOfN(word, 0, 3).Draw(t, "mode")
 		f.cut = -1
 		if len(mode) > 0 {

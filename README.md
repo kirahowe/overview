@@ -1,10 +1,9 @@
 # overview
 
 A terminal view of every Claude Code session running under one config
-directory, with a periodic digest of what the sessions did and what is
-waiting on you.
+directory, with the ones waiting on you marked.
 
-![overview moving between seven Claude Code sessions, approving a permission prompt, answering a question, reviewing a change and reading the digest, all from the keyboard](https://github.com/kirahowe/overview/releases/download/v0.1.0/demo.gif)
+![overview moving between seven Claude Code sessions, approving a permission prompt, answering a question and reviewing a change, all from the keyboard](https://github.com/kirahowe/overview/releases/download/v0.1.0/demo.gif)
 
 The fleet in the demo is made up: `scripts/demo/claude` stands in for
 Claude Code, and `scripts/demo/record` drives overview through it and
@@ -14,7 +13,6 @@ how to record it again.
 ```
 overview --home work        # live view of ~/.claude-work
 overview sessions           # print the sessions once
-overview digest             # write a digest now
 ```
 
 The subcommand may come before or after the flags: `overview --home work
@@ -81,71 +79,11 @@ works whatever PATH a session's hooks run with.
 
 Sessions that do not read `settings.json` have to be given the hook by their
 launcher. The hook finds the config directory from the transcript path that
-Claude Code hands it. overview's own digest runs start with every hook
-turned off, so they never show up as sessions.
+Claude Code hands it.
 
 Start the view with `overview`, which watches `~/.claude`, or pass
 `--home` with the path or short name of the config directory you gave the
-hook. Everything but the digest works
-from here. The digest needs the orchestrator below.
-
-### The digest orchestrator
-
-Digests come from a background session, the orchestrator. `overview
-orchestrator start` starts it, and `stop` stands it down. Its schedule lives
-in the session itself and is lost when the process restarts, so a timer
-runs `overview orchestrator ensure` every 15 minutes to restart it when it
-goes silent. On macOS that is a launchd agent, and on Linux a systemd
-user timer:
-
-```
-scripts/launchd install work    # or remove, or print to see the agent first
-scripts/systemd install work    # the same on Linux
-```
-
-Homebrew installs both scripts in `$(brew --prefix overview)/share/overview`.
-Each runs the `overview` and `claude` that are on your PATH when you
-install it, by their full paths, so it needs no PATH of its own. The
-overview commands the orchestrator is given name that claude by its path
-too, since the session inherits the timer's PATH. The
-launchd agent logs to `~/Library/Logs/overview/`, and the systemd timer
-to the journal, read with `journalctl --user -u
-overview-orchestrator-work`. A user's systemd stops when they log out
-unless lingering is on for them, which `install` says how to turn on.
-
-`overview orchestrator status` says how it is doing: not running, silent,
-or running but not publishing. Silent means it has not looked at the
-sessions for longer than its interval. Not publishing means it looks on
-time and no tick has finished for more than two intervals: each found
-something to report and no digest came of it. The footer shows either in
-red. `ensure` restarts a silent orchestrator that is idle. One that is not
-publishing it leaves alone and logs, since a restart does not make a
-digest land and each one costs a first tick.
-
-To restart a silent one, `ensure` stops it and waits until Claude Code
-lists it without a process before resuming its conversation, since
-resuming a session that is still running starts a second copy beside it.
-If the session does not stop, `ensure` resumes nothing and fails, and
-`status` says why until a later run gets through or finds it healthy.
-
-An orchestrator running somewhere other than its directory, as one started
-before the default moved out of the config directory, is moved there by
-`ensure` once it is idle. Claude Code keeps a conversation under the
-directory it was held in, so the moved one starts a new conversation
-rather than resuming from elsewhere. The old directory is left as it was.
-
-Claude Code goes on listing a background session whose process has gone,
-as after a restart of the machine. overview does not count that as the
-orchestrator: the footer says it is off, and `ensure` resumes its
-conversation.
-
-The orchestrator writes its draft to `digest.md` in the directory it runs
-in, and publishes from there. Claude Code moves a background session that
-starts inside a git repository, as a directory given with
-`--orchestrator-dir` may be, into a worktree of its own before its first
-edit, where the orchestrator may not write and publish does not look. So
-overview starts it with that isolation off, by setting
-`worktree.bgIsolation` to `none` for this session alone.
+hook.
 
 ## How it works
 
@@ -170,17 +108,6 @@ message about the limit as the reason. It stays blocked after you tell it
 to stop and wait, until the limit resets or it says something else.
 When interactive sessions are listed and none reports through the hook,
 the list's title says "hook not installed".
-
-The digest reads the transcripts changed since the last digest, extracts each
-session's prompts and final replies, and asks a model to sort them into
-"needs your attention", "finished" and "in progress". Each session is one
-item: its name and project, and the issue in a line. An item that needs you
-also has a `Do:` line that says what you are asked to do, with the command
-to run when there is one, and where they help a `Why:` line and a `Since:`
-line for when it started waiting. The model runs through
-`claude -p` with no tools and receives only that extract, so a digest cannot
-change anything. When nothing happened, no model is called. Digests are kept
-in `<home>/overview/digests/`.
 
 ## The view
 
@@ -311,11 +238,9 @@ draws them itself in a window too short for the pane as well.
 The footer shows the keys for where the keyboard is, or a note when
 overview has something to say. A note stays until the next key or click
 that does something, or for six seconds. The wheel leaves it. A newer
-note replaces it. The footer starts with what runs in the background:
-the orchestrator when it is off, silent or not publishing. When the line
-is short this gives way first, then the end of a note. The first two keys
-always keep their room, a search keeps its input, and a long path is
-cut from the left.
+note replaces it. When the line is short the end of a note gives way
+first. The first two keys always keep their room, a search keeps its
+input, and a long path is cut from the left.
 
 A project that tracks its work with the `issues` tool, in a `.issues`
 directory, counts its issues in review in its heading, and each of them
@@ -550,7 +475,7 @@ the task picker is, and lists the last 50 conversations of the config
 directory that no session runs now, newest first. Each shows the name
 the session was given, else the title Claude Code gave it, else its
 last prompt, and under that its directory and how long ago it was last
-written. It leaves out the orchestrator, conversations run headless
+written. It leaves out conversations run headless
 with `claude -p`, conversations with no prompt, and those whose
 directory has gone. Typing words narrows the list as search does, on
 the title, the directory and the last prompt, and `up` and `down` move.
@@ -644,8 +569,8 @@ overview takes its settings from flags and from one file,
 `~/.config/overview/config`, and reads them once when it starts. `--config
 <dir>` uses another directory in place of `~/.config/overview`, for the
 file, the themes and `tmux.conf` alike. The file holds `key = value` lines
-for `home`, `theme`, `socket`, `claude`, `issues` and `orchestrator_dir`,
-each taking what its flag takes.
+for `home`, `theme`, `socket`, `claude` and `issues`, each taking what
+its flag takes.
 Lines starting with `#` are comments, and a comment cannot follow a value on
 the same line:
 
@@ -668,17 +593,7 @@ tmux has. `--issues` and `issues =` pick the `issues` CLI the same way, by
 default `issues` on your PATH. It is optional: if there is no `issues` on
 your PATH, nothing is wrong and overview works as before. One you name
 with `--issues` or `issues =` that cannot be run stops overview as it
-starts. The orchestrator runs in
-`~/.local/state/overview/<home>/orchestrator`, and each start writes the
-instructions built into overview there as `AGENTS.md`. `<home>` is the
-name the header shows, `work` for `~/.claude-work`, or `.claude` for
-`~/.claude`; any other config directory is named by its whole path,
-escaped. It is not under the config directory, because Claude Code does
-not let a session in `dontAsk` mode write there, and the orchestrator
-could not save its draft. `--orchestrator-dir` or `orchestrator_dir =`
-runs it in a directory of your own instead, which has to hold its own
-`AGENTS.md`. A relative one is from the current directory in the flag and
-from the config directory in the file, with or without a `/` in it.
+starts.
 
 The list itself runs as `overview view`, which overview starts in its tmux
 with every setting given as a flag, resolved, including the path of the

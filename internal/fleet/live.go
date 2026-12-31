@@ -249,5 +249,44 @@ func (h Home) AttachArgs(l Live) []string { return []string{h.Claude, "attach", 
 // given.
 func (h Home) NewArgs(prompt ...string) []string { return append([]string{h.Claude}, prompt...) }
 
-// Stop stops a background session. Its conversation is kept.
-func (h Home) Stop(l Live) error { return h.stopSession(l) }
+// stopPoll and stopPolls are how often, and how many times, overview looks
+// at the listing for a session it stopped to show there as stopped. Tests
+// shorten the wait.
+var (
+	stopPoll  = 500 * time.Millisecond
+	stopPolls = 20
+)
+
+// Stop stops a background session, whose conversation is kept, and waits
+// for the listing to show it without a process. claude stop can return before the session has gone, and a
+// resume of a session that is still running starts a copy of it beside
+// the original, so it is not reported stopped until the listing agrees.
+func (h Home) Stop(l Live) error {
+	short := l.ID
+	if short == "" {
+		// Claude Code's short id for a session is the first block of its id.
+		short, _, _ = strings.Cut(l.SessionID, "-")
+	}
+	if out, err := h.claude("stop", short).CombinedOutput(); err != nil {
+		return fmt.Errorf("claude stop %s: %s", short, strings.TrimSpace(string(out)))
+	}
+	for i := 0; i < stopPolls; i++ {
+		live, err := h.Live()
+		if err == nil && !hasProcess(live, l.SessionID) {
+			return nil
+		}
+		time.Sleep(stopPoll)
+	}
+	return fmt.Errorf("claude stop %s returned, and the session is still running after %v", short,
+		time.Duration(stopPolls)*stopPoll)
+}
+
+// hasProcess reports whether the listing shows the session with a process.
+func hasProcess(live []Live, sessionID string) bool {
+	for _, l := range live {
+		if l.SessionID == sessionID && (l.PID != 0 || l.Status != "") {
+			return true
+		}
+	}
+	return false
+}

@@ -108,7 +108,7 @@ func TestTheListLooksLikeTheMockup(t *testing.T) {
 		"▎"+l("⠋ list squeeze", "overview")[1:],
 		l("○ rss feed", "website"),
 		l("○ digest prompt tweaks", "overview"),
-		l("orchestrator off  s task • c claude", ""), // no tmux, so enter only says so
+		l("s task • c claude • t term • v review", ""), // no tmux, so enter only says so
 	)
 	if len(got) != len(want) {
 		t.Errorf("%d lines, want %d", len(got), len(want))
@@ -395,7 +395,7 @@ func TestTheTitleSaysWhenTheHookIsMissing(t *testing.T) {
 	}
 }
 
-// A note or a status that runs long gives way in the footer: the search
+// A note that runs long gives way in the footer: the search
 // keeps its input, the keys their room, and the task picker's long path
 // is cut from the left. A note shows alone, not after an older one.
 func TestTheFooterSharesItsLine(t *testing.T) {
@@ -460,30 +460,6 @@ func TestTheTaskPickersFooterFitsANarrowPane(t *testing.T) {
 		if heading := m.world().Name(root); !strings.HasSuffix(heading, "gamma") {
 			t.Errorf("%s: the headings name it %q", root, heading)
 		}
-	}
-}
-
-// The footer says how the orchestrator is failing: off, silent since it
-// last looked, or looking on time and publishing nothing since the last
-// tick that finished.
-func TestTheFooterSaysHowTheOrchestratorFails(t *testing.T) {
-	m := newTestModel(t, row("s1", "red", "auth", 11))
-	for want, h := range map[string]fleet.Health{
-		"orchestrator off":               {},
-		"orchestrator silent 3h":         {Running: true, Stale: true, LastCheck: m.now.Add(-3 * time.Hour)},
-		"orchestrator not publishing 3d": {Running: true, Behind: true, LastDigest: m.now.Add(-72 * time.Hour)},
-		"orchestrator not publishing  ":  {Running: true, Behind: true},
-	} {
-		m := update(m, rowsMsg{rows: m.in.Rows, ttys: m.in.TTYs, health: h})
-		lines := screenText(m)
-		if foot := lines[len(lines)-1]; !strings.Contains(foot, want) {
-			t.Errorf("the footer is %q, want %q in it", foot, want)
-		}
-	}
-	m = update(m, rowsMsg{rows: m.in.Rows, ttys: m.in.TTYs, health: fleet.Health{Running: true}})
-	lines := screenText(m)
-	if foot := lines[len(lines)-1]; strings.Contains(foot, "orchestrator") {
-		t.Errorf("the footer of a healthy orchestrator is %q", foot)
 	}
 }
 

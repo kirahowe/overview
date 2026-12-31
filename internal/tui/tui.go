@@ -53,7 +53,6 @@ type (
 		// written is when each row's transcript was last written, by path.
 		written map[string]time.Time
 		reviews map[string]review.Summary
-		health  fleet.Health // the orchestrator's
 		err     error
 	}
 	// noteMsg is something to tell the user.
@@ -466,7 +465,7 @@ func (m model) rowsMsg(rows []fleet.Row, ttys map[int]string, hosts map[int]worl
 		}
 	}
 	rs := m.deps.roots(dirs...)
-	return rowsMsg{rows, ttys, hosts, pinned, m.pinsLanded, rs, written, m.deps.reviews(m.home, rows), m.home.HealthOf(rows), nil}
+	return rowsMsg{rows, ttys, hosts, pinned, m.pinsLanded, rs, written, m.deps.reviews(m.home, rows), nil}
 }
 
 // landRows takes a refresh. One that failed keeps what the last one
@@ -481,7 +480,7 @@ func (m model) landRows(msg rowsMsg) model {
 	m = m.setInputs(func(in *world.Inputs) {
 		in.Rows, in.TTYs, in.Hosts = msg.rows, msg.ttys, msg.hosts
 		in.Written, in.Loaded, in.RefreshErr = msg.written, true, nil
-		in.Reviews, in.Orchestrator = msg.reviews, msg.health
+		in.Reviews = msg.reviews
 		if pins {
 			in.Pinned = msg.pinned
 		}

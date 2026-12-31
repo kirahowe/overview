@@ -21,7 +21,7 @@ import (
 // order within a window, since a terminal is named after its window's
 // first pane.
 type Inputs struct {
-	Rows     []fleet.Row               // the live sessions, the orchestrator among them; session ids are unique
+	Rows     []fleet.Row               // the live sessions; session ids are unique
 	TTYs     map[int]string            // pid → tty, for sessions in a terminal
 	Hosts    map[int]Host              // pid → the app an interactive session with no terminal runs inside
 	Panes    []tmux.Pane               // every pane on the view's tmux server
@@ -32,9 +32,6 @@ type Inputs struct {
 	Pinned   []string                  // the pinned projects' directories
 	Trackers map[string]Tracker        // the issues of the projects that track them, by root
 	Reviews  map[string]review.Summary // each session's review, by session id, for those that have one
-	// Orchestrator is how the orchestrator was doing when the rows were
-	// read: its health reads files and the clock, so the refresh reads it.
-	Orchestrator fleet.Health
 	// Written is when each transcript was last written, by path, as the
 	// refresh found it.
 	Written map[string]time.Time
@@ -79,11 +76,9 @@ type World struct {
 	// sessions report that through Claude Code and need no hook.
 	NoHook   bool
 	Trackers []string // the roots whose trackers Derive needs, sorted
-	// Orchestrator is Inputs.Orchestrator as it is, for the footer, and
 	// Loaded and RefreshErr are the inputs' as they are, for the list.
-	Orchestrator fleet.Health
-	Loaded       bool
-	RefreshErr   error
+	Loaded     bool
+	RefreshErr error
 
 	byName  map[string]*Project // every project, listed or not
 	tracked map[string]Tracker  // the trackers in the world, by root
@@ -126,7 +121,7 @@ func (p *Project) Empty() bool {
 	return len(p.Sessions) == 0 && len(p.Terminals) == 0
 }
 
-// Session is a live Claude session other than the orchestrator.
+// Session is a live Claude session.
 type Session struct {
 	fleet.Row
 	Project *Project // its cwd's project

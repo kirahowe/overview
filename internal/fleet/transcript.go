@@ -19,7 +19,6 @@ type entry struct {
 	IsSidechain bool      `json:"isSidechain"`
 	IsMeta      bool      `json:"isMeta"`
 	Timestamp   time.Time `json:"timestamp"`
-	Cwd         string    `json:"cwd"`
 	AiTitle     string    `json:"aiTitle"`
 	CustomTitle string    `json:"customTitle"`
 	LastPrompt  string    `json:"lastPrompt"`
@@ -89,35 +88,18 @@ type Turn struct {
 	ReplyAt time.Time
 }
 
-// Thread is what one transcript says happened since some moment.
-type Thread struct {
-	SessionID string
-	Cwd       string
-	Title     string
-	Turns     []Turn
-}
-
-// readThread collects the turns of a transcript that were still active after
-// since. A turn opens at each prompt in the main conversation. Subagent
-// traffic and the harness's own injected notes are left out.
-func readThread(path string, since time.Time) (Thread, error) {
+// readTurns collects the turns of a transcript, oldest first. A turn opens
+// at each prompt in the main conversation. Subagent traffic and the
+// harness's own injected notes are left out.
+func readTurns(path string) ([]Turn, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Thread{}, err
+		return nil, err
 	}
 	defer f.Close()
-	th := Thread{SessionID: strings.TrimSuffix(filepath.Base(path), ".jsonl")}
 	var turns []Turn
-	var aiTitle, customTitle string
 	eachEntry(f, func(e entry) {
-		if e.Cwd != "" {
-			th.Cwd = e.Cwd
-		}
 		switch {
-		case e.Type == "ai-title":
-			aiTitle = e.AiTitle
-		case e.Type == "custom-title":
-			customTitle = strings.TrimSpace(e.CustomTitle)
 		case e.IsSidechain || e.IsMeta:
 		case e.Type == "user":
 			if t := e.text(); t != "" {
@@ -130,35 +112,7 @@ func readThread(path string, since time.Time) (Thread, error) {
 			}
 		}
 	})
-	th.Title = folded{aiTitle: aiTitle, customTitle: customTitle}.title()
-	for _, t := range turns {
-		if t.At.After(since) || t.ReplyAt.After(since) {
-			th.Turns = append(th.Turns, t)
-		}
-	}
-	return th, nil
-}
-
-// Threads returns every session under this home with activity after since,
-// most recently active first. Only top-level transcripts are read: subagents
-// keep theirs in subdirectories.
-func (h Home) Threads(since time.Time) []Thread {
-	files, _ := filepath.Glob(filepath.Join(h.Dir, "projects", "*", "*.jsonl"))
-	var out []Thread
-	for _, f := range files {
-		info, err := os.Stat(f)
-		if err != nil || !info.ModTime().After(since) {
-			continue
-		}
-		// The orchestrator reports on the fleet. Its own ticks are not news,
-		// nor are those it made where it ran before its default moved.
-		if th, err := readThread(f, since); err == nil && len(th.Turns) > 0 &&
-			th.Cwd != h.OrchestratorDir && th.Cwd != h.legacyOrchestratorDir() {
-			out = append(out, th)
-		}
-	}
-	sortThreads(out)
-	return out
+	return turns, nil
 }
 
 type turnsCache struct {
@@ -179,12 +133,12 @@ func RecentTurns(path string, n int) []Turn {
 	if c, ok := recentCache.Load(path); ok && c.(turnsCache).modified.Equal(info.ModTime()) {
 		return lastN(c.(turnsCache).turns, n)
 	}
-	th, err := readThread(path, time.Time{})
+	turns, err := readTurns(path)
 	if err != nil {
 		return nil
 	}
-	recentCache.Store(path, turnsCache{info.ModTime(), th.Turns})
-	return lastN(th.Turns, n)
+	recentCache.Store(path, turnsCache{info.ModTime(), turns})
+	return lastN(turns, n)
 }
 
 func lastN(ts []Turn, n int) []Turn { return ts[max(len(ts)-n, 0):] }

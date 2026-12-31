@@ -16,16 +16,7 @@ import (
 type Home struct {
 	Dir    string // the config directory, absolute
 	Claude string // the claude binary to run
-	// OrchestratorDir is the directory the orchestrator session runs in,
-	// the home's DefaultOrchestratorDir unless a flag says otherwise.
-	OrchestratorDir string
-	// User is the user's home directory, which short directory names in
-	// a digest are relative to.
-	User string
-	// Exe is the overview binary, and ConfigDir overview's config
-	// directory when it is not the default, "" when it is. The
-	// orchestrator runs overview with them.
-	Exe, ConfigDir string
+	User   string // the user's home directory
 }
 
 // ResolveHome finds the config directory that spec names, as --home or the
@@ -77,11 +68,26 @@ func (h Home) Name() string {
 
 func (h Home) dataDir() string      { return filepath.Join(h.Dir, "overview") }
 func (h Home) sessionsDir() string  { return filepath.Join(h.dataDir(), "sessions") }
-func (h Home) digestsDir() string   { return filepath.Join(h.dataDir(), "digests") }
-func (h Home) pendingFile() string  { return filepath.Join(h.dataDir(), "digest-pending") }
-func (h Home) cursorFile() string   { return filepath.Join(h.dataDir(), "digest-cursor") }
 func (h Home) projectsFile() string { return filepath.Join(h.dataDir(), "projects") }
 
 // ReviewsDir holds the review of each session that has one, a log named
 // after the session.
 func (h Home) ReviewsDir() string { return filepath.Join(h.dataDir(), "reviews") }
+
+// ShortDir shortens a directory for display: relative to ~/code/projects when
+// under it, otherwise relative to user, the home directory. With no user
+// it is dir as it is.
+func ShortDir(dir, user string) string {
+	if user == "" {
+		return dir
+	}
+	for _, base := range []string{filepath.Join(user, "code", "projects"), user} {
+		if rel, err := filepath.Rel(base, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+			if base == user {
+				return "~/" + rel
+			}
+			return rel
+		}
+	}
+	return dir
+}

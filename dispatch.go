@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"time"
 
 	"overview/internal/config"
 )
@@ -13,14 +12,10 @@ import (
 // maxArgs is how many positional arguments each subcommand that reads the
 // global flags takes. The empty name is the plain launch, which takes none.
 var maxArgs = map[string]int{
-	"":             0,
-	"view":         0,
-	"sessions":     0,
-	"digest":       0,
-	"activity":     0,
-	"publish":      1,
-	"orchestrator": 1,
-	"themes":       1,
+	"":         0,
+	"view":     0,
+	"sessions": 0,
+	"themes":   1,
 }
 
 // rawCommands read their own arguments, so they are recognised only as the
@@ -38,8 +33,6 @@ type cli struct {
 	session    string
 	cwd        string
 	configDir  string
-	every      time.Duration
-	model      string
 }
 
 // parseCLI turns argv (without the program name) into a cli. The subcommand
@@ -71,10 +64,8 @@ func parseCLI(args []string) (cli, error) {
 	fs.StringVar(&c.session, "session", "", "")
 	fs.StringVar(&c.cwd, "cwd", "", "")
 	fs.StringVar(&c.configDir, "config", "", "")
-	fs.StringVar(&c.flags.OrchestratorDir, "orchestrator-dir", "", "")
-	fs.DurationVar(&c.every, "every", time.Hour, "")
-	fs.StringVar(&c.model, "model", "sonnet", "")
-	// Flags may come before or after a positional argument such as "start".
+	// Flags may come before or after a positional argument such as a
+	// theme's name.
 	for {
 		if err := fs.Parse(args); err != nil {
 			return c, err

@@ -56,7 +56,7 @@ func genRows(t *rapid.T) []fleet.Row {
 		r.SessionID = fmt.Sprintf("s%02d", i)
 		r.Title = rapid.SampledFrom([]string{"", "Fix login", "auth: token", "auth: login", "Auth: x", "ui: a: b", "ui: ", "build: cache"}).Draw(t, "title")
 		r.Named = r.Title != "" && rapid.Bool().Draw(t, "named")
-		r.Name = rapid.SampledFrom([]string{"red", "blue", fleet.OrchestratorName, ""}).Draw(t, "name")
+		r.Name = rapid.SampledFrom([]string{"red", "blue", ""}).Draw(t, "name")
 		r.Cwd = rapid.SampledFrom(dirs).Draw(t, "cwd")
 		r.PID = rapid.IntRange(0, 6).Draw(t, "pid")
 		r.StartedAt = int64(rapid.IntRange(0, 9).Draw(t, "started")) * 100
@@ -257,18 +257,15 @@ func count[T comparable](xs []T, x T) int {
 	return n
 }
 
-// Every session but the orchestrator is in Agents once, in order, and in
-// exactly one of its own project's list and Away, in Away exactly when
-// another app runs it.
+// Every session is in Agents once, in order, and in exactly one of its own
+// project's list and Away, in Away exactly when another app runs it.
 func TestPropEverySessionIsPlacedOnce(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		in := genInputs(t)
 		w := Derive(in)
 		var want []string
 		for _, r := range in.Rows {
-			if r.Name != fleet.OrchestratorName {
-				want = append(want, r.SessionID)
-			}
+			want = append(want, r.SessionID)
 		}
 		slices.Sort(want)
 		got := slices.Sorted(slices.Values(sessionIDs(w.Agents)))

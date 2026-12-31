@@ -104,7 +104,6 @@ cannot show any of them as blocked.
 | pins | `Home.Projects` | `[]root` |
 | issues | `issues list`, per tracked root, when `.issues` changes | `world.Tracker` per root |
 | reviews | `readReviews`, in the refresh | `review.Summary` per session |
-| orchestrator health | `Home.HealthOf`, in the refresh | `fleet.Health` |
 | issue details, changes | the cockpit's reads | caches by target, presentation only |
 
 ## The world
@@ -124,7 +123,6 @@ type Inputs struct {
 	Pinned   []string
 	Trackers map[string]Tracker // by root
 	Reviews  map[string]review.Summary // by session id
-	Orchestrator fleet.Health   // as the refresh found it
 	Written  map[string]time.Time // transcript path → when last written
 	Loaded   bool               // a refresh has landed
 	RefreshErr error            // why the latest refresh failed, nil once one works
@@ -146,9 +144,8 @@ type World struct {
 	Need, Working, Idle int
 	NoHook    bool                // interactive sessions are listed and none reports through the hook
 	Trackers  []string            // the roots whose trackers Derive needs, sorted
-	Orchestrator fleet.Health     // Inputs.Orchestrator, for the footer
-	Loaded       bool             // and Inputs.Loaded and RefreshErr, for the list
-	RefreshErr   error
+	Loaded     bool               // Inputs.Loaded and RefreshErr, for the list
+	RefreshErr error
 }
 
 type Project struct {
@@ -213,9 +210,6 @@ picker shows as "reading…".
 
 The rules that used to be spread across the view now live in `Derive`.
 
-- The orchestrator is not part of the world: not its sessions nor its
-  hook state. Its tty still keeps
-  its pane from being a terminal.
 - A session's project is the root of its cwd, as `Inputs.Roots` has it,
   or else the cwd, cleaned. A pinned directory goes through the same
   lookup. A project is named `~` for the user's home and otherwise as
@@ -236,12 +230,7 @@ The rules that used to be spread across the view now live in `Derive`.
   in review. `Working` and `Idle` count each session once.
 - `Trackers` names the roots of every project, listed or not, which are
   the trackers a refresh reads.
-- A session's `Review` is its entry in `Inputs.Reviews`. The
-  orchestrator's health passes through as it is. Its health reads the
-  heartbeat and state files and compares them with the clock, so it is
-  a source that the refresh reads, not a fact `Derive` could work out
-  from the rows, and the footer reads it from the World like everything
-  else.
+- A session's `Review` is its entry in `Inputs.Reviews`.
 - A session's `Written` is its transcript's entry in `Inputs.Written`,
   which keys the details and says when its last turns are due again.
   `Loaded` and `RefreshErr` pass through, so the list and the holder say
@@ -276,7 +265,7 @@ looks up `Session.Pane`, and the holder and the
 details read `Session.Host`, `TTY` and `Elsewhere`. The rule along the top of
 each pane in the view's session names the session whose `Session.Pane`
 it is, and a review's pane the session its id names in
-`World.Sessions`, so the orchestrator's pane is titled like any shell.
+`World.Sessions`.
 
 In the model, `setInputs` is the one place the inputs change. It takes
 the message's change, composes `Roots` from the refreshes' and the pane

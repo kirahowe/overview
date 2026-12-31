@@ -12,7 +12,7 @@ import (
 func TestPropStrayWordNeverLaunches(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		flags := rapid.SliceOf(rapid.SampledFrom([][]string{
-			{"--home", "x"}, {"--model=m"}, {"--theme", "t"}, {"--socket", "s"}, {"--every", "2h"},
+			{"--home", "x"}, {"--claude=c"}, {"--theme", "t"}, {"--socket", "s"}, {"--config", "d"},
 		})).Draw(t, "flags")
 		word := rapid.StringMatching(`[a-z][a-z0-9-]{0,10}`).Filter(func(s string) bool {
 			_, known := maxArgs[s]
@@ -40,9 +40,9 @@ func TestPropStrayWordNeverLaunches(t *testing.T) {
 // has no positional argument.
 func TestPropCommandPosition(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		cmd := rapid.SampledFrom([]string{"sessions", "digest", "activity"}).Draw(t, "cmd")
-		before := rapid.SliceOfN(rapid.SampledFrom([]string{"--home=x", "--model=m", "--theme=t"}), 0, 3).Draw(t, "before")
-		after := rapid.SliceOfN(rapid.SampledFrom([]string{"--home=x", "--model=m", "--theme=t"}), 0, 3).Draw(t, "after")
+		cmd := rapid.SampledFrom([]string{"sessions", "view", "themes"}).Draw(t, "cmd")
+		before := rapid.SliceOfN(rapid.SampledFrom([]string{"--home=x", "--claude=c", "--theme=t"}), 0, 3).Draw(t, "before")
+		after := rapid.SliceOfN(rapid.SampledFrom([]string{"--home=x", "--claude=c", "--theme=t"}), 0, 3).Draw(t, "after")
 		args := append(append(append([]string{}, before...), cmd), after...)
 		c, err := parseCLI(args)
 		if err != nil || c.cmd != cmd || len(c.rest) != 0 {

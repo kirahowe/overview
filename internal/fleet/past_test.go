@@ -26,13 +26,10 @@ func headless(cwd, prompt string) string {
 
 func TestPastsOfferWhatCanBeResumedNewestFirst(t *testing.T) {
 	user := t.TempDir()
-	h := Home{Dir: filepath.Join(user, ".claude-work"), OrchestratorDir: filepath.Join(user, "orch")}
+	h := Home{Dir: filepath.Join(user, ".claude-work")}
 	app, gone := filepath.Join(user, "app"), filepath.Join(user, "gone")
-	legacy := h.legacyOrchestratorDir()
-	for _, d := range []string{app, h.OrchestratorDir, legacy} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	prompt := userPrompt("2026-12-01T10:00:00Z", app, "fix the login")
@@ -42,8 +39,6 @@ func TestPastsOfferWhatCanBeResumedNewestFirst(t *testing.T) {
 	writePast(t, h, "titled", at.Add(2*time.Hour), prompt, `{"type":"ai-title","aiTitle":"Fix login"}`)
 	writePast(t, h, "untitled", at.Add(time.Hour), prompt, `{"type":"last-prompt","lastPrompt":"fix the login"}`)
 	writePast(t, h, "running", at.Add(4*time.Hour), prompt, `{"type":"ai-title","aiTitle":"Still going"}`)
-	writePast(t, h, "orchestrator", at.Add(5*time.Hour), userPrompt("2026-12-01T10:00:00Z", h.OrchestratorDir, "tick"), `{"type":"ai-title","aiTitle":"Tick"}`)
-	writePast(t, h, "legacy", at.Add(5*time.Hour), userPrompt("2026-12-01T10:00:00Z", legacy, "tick"), `{"type":"ai-title","aiTitle":"Old tick"}`)
 	writePast(t, h, "headless", at.Add(6*time.Hour), headless(app, "summarise"), `{"type":"ai-title","aiTitle":"Summary"}`)
 	writePast(t, h, "gone", at.Add(7*time.Hour), userPrompt("2026-12-01T10:00:00Z", gone, "hi"), `{"type":"ai-title","aiTitle":"Gone"}`)
 	writePast(t, h, "empty", at.Add(8*time.Hour), `{"type":"mode","mode":"normal","sessionId":"empty"}`)

@@ -22,8 +22,8 @@ type Past struct {
 	Named      bool
 	LastPrompt string
 	Modified   time.Time // when the transcript was last written
-	// Headless says it ran under claude -p, as the digest and scripted
-	// agents do, which leaves nothing to resume by hand.
+	// Headless says it ran under claude -p, as scripted agents do,
+	// which leaves nothing to resume by hand.
 	Headless bool
 }
 
@@ -51,9 +51,9 @@ type pastFile struct {
 
 // Pasts lists the conversations of this home that can be resumed, newest
 // first, at most n of them. running says whether a session runs now, and
-// one that does is left out, as are the orchestrator's, headless runs,
-// conversations that never got a prompt, and those whose directory has
-// gone, since claude resumes a conversation only from where it ran.
+// one that does is left out, as are headless runs, conversations that
+// never got a prompt, and those whose directory has gone, since claude
+// resumes a conversation only from where it ran.
 func (h Home) Pasts(running func(id string) bool, n int) []Past {
 	paths, _ := filepath.Glob(filepath.Join(h.Dir, "projects", "*", "*.jsonl"))
 	var files []pastFile
@@ -74,7 +74,7 @@ func (h Home) Pasts(running func(id string) bool, n int) []Past {
 		if err != nil {
 			return Past{}, false
 		}
-		return p, resumable(p, h.OrchestratorDir, h.legacyOrchestratorDir()) && exists(p.Cwd)
+		return p, resumable(p) && exists(p.Cwd)
 	})
 }
 
@@ -101,11 +101,9 @@ func choosePasts(files []pastFile, n int, take func(pastFile) (Past, bool)) []Pa
 }
 
 // resumable says whether a conversation read from its transcript is one
-// to offer: interactive, with a prompt in it, and in none of the
-// orchestrator's directories, where it runs now and where it ran before
-// its default moved. The orchestrator restarts itself.
-func resumable(p Past, orchestratorDirs ...string) bool {
-	return !p.Headless && p.Cwd != "" && !slices.Contains(orchestratorDirs, p.Cwd) && (p.Title != "" || p.LastPrompt != "")
+// to offer: interactive, and with a prompt in it.
+func resumable(p Past) bool {
+	return !p.Headless && p.Cwd != "" && (p.Title != "" || p.LastPrompt != "")
 }
 
 var cwdKey = []byte(`"cwd":"`)

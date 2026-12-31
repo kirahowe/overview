@@ -6,8 +6,7 @@ import (
 )
 
 // Executable is the path overview runs from, with symlinks resolved, as
-// the view's tmux pane, the review's message to an agent and the
-// orchestrator's permissions name it. A Homebrew install is the
+// the view's tmux pane and the review's message to an agent name it. A Homebrew install is the
 // exception: it is named by its opt link, since the Cellar directory of
 // one version is removed when the formula is upgraded and its opt link
 // moves on to the next.

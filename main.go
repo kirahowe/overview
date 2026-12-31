@@ -1,5 +1,5 @@
 // Command overview shows the Claude Code sessions running under one config
-// directory and writes a periodic digest of what they did.
+// directory.
 package main
 
 import (
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,12 +32,6 @@ const usage = `overview: watch the Claude Code sessions of one config directory
   overview [flags]            open the live view in overview's tmux, starting
                               it if need be
   overview sessions [flags]   print the sessions once and exit
-  overview orchestrator start|stop|status|ensure [flags]
-                              run the background session that writes digests;
-                              ensure restarts it when it has gone silent
-  overview digest [flags]     write one digest now, without the orchestrator
-  overview activity [flags]   print what sessions did since the last digest
-  overview publish [file]     save a digest (from the file or stdin)
   overview hook               record a Claude Code hook event (reads stdin)
   overview view --socket-path <path> --session <name> --cwd <dir> [flags]
                               the list itself, which overview starts in its
@@ -57,9 +50,6 @@ Flags:
   --home <name|path>   Claude Code config directory; "work" means
                        ~/.claude-work. Defaults to the config file's home
                        line, then ~/.claude.
-  --every <duration>   how often the orchestrator writes a digest (default 1h)
-  --model <model>      model for the orchestrator or a one-off digest
-                       (default sonnet)
   --theme <name|path>  colours for the live view. Defaults to the config
                        file's theme line, then one-dark.
   --claude <path>      the claude to run. Defaults to the config file's
@@ -71,15 +61,9 @@ Flags:
                        config file's socket line, then overview.
   --config <dir>       overview's own directory, holding the config file,
                        themes and tmux.conf (default ~/.config/overview)
-  --orchestrator-dir <dir>
-                       where the orchestrator runs, with its own AGENTS.md.
-                       Defaults to the config file's orchestrator_dir line,
-                       then ~/.local/state/overview/<home>/orchestrator,
-                       given the instructions built into overview.
 
 The config file is <config dir>/config, with key = value lines for home,
-theme, socket, claude, issues and orchestrator_dir. A flag wins over the
-file.
+theme, socket, claude and issues. A flag wins over the file.
 `
 
 func main() {
@@ -119,7 +103,7 @@ func main() {
 		return
 	}
 	socketPath, session, viewCwd := &c.socketPath, &c.session, &c.cwd
-	configDir, every, model := &c.configDir, &c.every, &c.model
+	configDir := &c.configDir
 
 	// The one place the user's home directory and the working directory
 	// are looked up.
@@ -157,7 +141,7 @@ func main() {
 		// The view gets every setting as a flag, resolved, so it runs with
 		// exactly what this launch settled on.
 		view := []string{"--config", cfg.Dir, "--home", home.Dir, "--theme", cfg.Theme,
-			"--claude", cfg.Claude, "--issues", cfg.Issues, "--orchestrator-dir", home.OrchestratorDir, "--model", *model}
+			"--claude", cfg.Claude, "--issues", cfg.Issues}
 		if _, err = tui.LoadTheme(cfg.Theme, cfg.Dir); err == nil {
 			err = tui.Launch(home, cfg.Socket, cfg.Dir, view, cwd)
 		}
@@ -169,41 +153,6 @@ func main() {
 		}
 	case "sessions":
 		err = printSessions(home, cfg.User)
-	case "digest":
-		var d fleet.Digest
-		if d, err = home.RunDigest(*model); err == nil {
-			if d.Quiet {
-				fmt.Printf("No session activity since %s.\n", d.Since.Local().Format("Mon 15:04"))
-			} else {
-				fmt.Print(d.Text)
-			}
-		}
-	case "activity":
-		var text string
-		var since time.Time
-		var quiet bool
-		if text, since, quiet, err = home.Activity(); err == nil {
-			if quiet {
-				text = fmt.Sprintf("No session activity since %s.\n", since.Local().Format("Mon 15:04"))
-			}
-			fmt.Print(text)
-		}
-	case "publish":
-		in := os.Stdin
-		if len(rest) > 0 {
-			if in, err = os.Open(rest[0]); err != nil {
-				fail(err)
-			}
-		}
-		var body []byte
-		if body, err = io.ReadAll(in); err == nil {
-			var d fleet.Digest
-			if d, err = home.Publish(string(body)); err == nil {
-				fmt.Println("Saved", d.Path)
-			}
-		}
-	case "orchestrator":
-		err = orchestrator(home, rest, *every, *model)
 	default:
 		// parseCLI admits only the commands above.
 		err = fmt.Errorf("unhandled command %q", cmd)
@@ -213,61 +162,8 @@ func main() {
 	}
 }
 
-func orchestrator(home fleet.Home, rest []string, every time.Duration, model string) error {
-	action := "status"
-	if len(rest) > 0 {
-		action = rest[0]
-	}
-	switch action {
-	case "start":
-		out, err := home.StartOrchestrator(every, model)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("%s\nAttach with: claude attach %s\n", out, fleet.OrchestratorName)
-		return nil
-	case "stop":
-		return home.StopOrchestrator()
-	case "ensure":
-		out, err := home.EnsureOrchestrator(every, model)
-		if err != nil {
-			return err
-		}
-		fmt.Println(time.Now().Format("2006-01-02 15:04"), out)
-		return nil
-	case "status":
-		h, err := home.OrchestratorHealth()
-		if err != nil {
-			return err
-		}
-		last := "never"
-		if !h.LastCheck.IsZero() {
-			last = h.LastCheck.Local().Format("Mon 15:04")
-		}
-		switch {
-		case !h.Running:
-			fmt.Println("not running, last looked at the fleet:", last)
-		case h.Stale:
-			fmt.Println("running but silent, last looked at the fleet:", last)
-		case h.Behind:
-			done := "never"
-			if !h.LastDigest.IsZero() {
-				done = h.LastDigest.Local().Format("Mon 2 Jan 15:04")
-			}
-			fmt.Printf("running but not publishing, last looked at the fleet: %s, last finished a tick: %s\n", last, done)
-		default:
-			fmt.Printf("running, %s, last looked at the fleet: %s\n", h.Live.Status, last)
-		}
-		if h.Trouble != "" {
-			fmt.Println("the last restart failed:", h.Trouble)
-		}
-		return nil
-	}
-	return fmt.Errorf("unknown orchestrator action %q", action)
-}
-
-// resolveHome finds the config directory cfg names and gives it the claude,
-// orchestrator directory and overview command to run with.
+// resolveHome finds the config directory cfg names and gives it the claude
+// to run with.
 func resolveHome(cfg config.Config) (fleet.Home, error) {
 	dir, err := fleet.ResolveHome(cfg.Home, cfg.User)
 	if err != nil {
@@ -277,18 +173,7 @@ func resolveHome(cfg config.Config) (fleet.Home, error) {
 		fmt.Fprintf(os.Stderr, "overview: watching %s, since no home was given. To watch %s instead, pass --home or set home in the config file.\n",
 			fleet.ShortDir(dir, cfg.User), strings.Join(shortDirs(others, cfg.User), " or "))
 	}
-	exe, err := fleet.Executable()
-	if err != nil {
-		return fleet.Home{}, err
-	}
-	h := fleet.Home{Dir: dir, Claude: cfg.Claude, OrchestratorDir: cfg.OrchestratorDir, User: cfg.User, Exe: exe}
-	if h.OrchestratorDir == "" {
-		h.OrchestratorDir = h.DefaultOrchestratorDir()
-	}
-	if cfg.Dir != config.DefaultDir(cfg.User) {
-		h.ConfigDir = cfg.Dir
-	}
-	return h, nil
+	return fleet.Home{Dir: dir, Claude: cfg.Claude, User: cfg.User}, nil
 }
 
 func shortDirs(dirs []string, user string) []string {

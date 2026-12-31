@@ -16,26 +16,20 @@ import (
 // in, and gives the same World for the same sets of inputs, whatever
 // their order.
 //
-// The orchestrator is left out everywhere. A session's project is its
-// cwd's root. A session sits in its project, or in Away when it runs
-// inside another app, and a terminal sits in its project. Sessions and
-// issues are not joined: an issue's status in its tracker is all the
-// world says of it.
+// A session's project is its cwd's root. A session sits in its project,
+// or in Away when it runs inside another app, and a terminal sits in its
+// project. Sessions and issues are not joined: an issue's status in its
+// tracker is all the world says of it.
 func Derive(in Inputs) World {
 	root := func(dir string) string { return rootOf(in.Roots, dir) }
 	name := func(dir string) string { return nameOf(in.User, root(dir)) }
 
-	var rows []fleet.Row
-	for _, r := range in.Rows {
-		if r.Name != fleet.OrchestratorName {
-			rows = append(rows, r)
-		}
-	}
+	rows := slices.Clone(in.Rows)
 	slices.SortFunc(rows, func(a, b fleet.Row) int { return strings.Compare(a.SessionID, b.SessionID) })
 
-	// Every listed session's pane, the orchestrator's too, is no terminal.
+	// A listed session's pane is no terminal.
 	claude := map[string]bool{}
-	for _, r := range in.Rows {
+	for _, r := range rows {
 		if tty := in.TTYs[r.PID]; tty != "" && !r.Background() {
 			claude[tty] = true
 		}
@@ -83,14 +77,13 @@ func Derive(in Inputs) World {
 		}
 	}
 	w := World{
-		Sessions:     map[string]*Session{},
-		Orchestrator: in.Orchestrator,
-		Loaded:       in.Loaded,
-		RefreshErr:   in.RefreshErr,
-		byName:       map[string]*Project{},
-		tracked:      tracked,
-		roots:        maps.Clone(in.Roots),
-		user:         in.User,
+		Sessions:   map[string]*Session{},
+		Loaded:     in.Loaded,
+		RefreshErr: in.RefreshErr,
+		byName:     map[string]*Project{},
+		tracked:    tracked,
+		roots:      maps.Clone(in.Roots),
+		user:       in.User,
 	}
 	for n, rs := range rootsOf {
 		p := &Project{Name: n, Roots: slices.Sorted(maps.Keys(rs))}

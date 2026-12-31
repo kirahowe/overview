@@ -46,8 +46,7 @@ their steps once, so each `play` needs a fresh `up`.
 
 `record up` builds overview into `<dir>/bin` and makes a sandbox under
 `<dir>/home`: five git projects with backdated commits, a Claude config
-directory (`.claude-demo`), an overview config, digests and a stand-in
-orchestrator. It starts two private tmux servers. The inner one is
+directory (`.claude-demo`) and an overview config. It starts two private tmux servers. The inner one is
 overview's own, under the socket `ovdemo-<pid>`. The outer one
 (`ovdemo-term-<pid>`) runs a client attached to it, and its status line carries the captions. The
 view gets `HOME=<dir>/home`, so projects are listed by their names.
@@ -57,8 +56,7 @@ Nothing touches the real `overview` socket, config or `~/.claude-*`.
 looks like Claude's, writes real transcripts and hook records, lists
 itself in `claude agents --json` and answers review notes through the
 real `overview review reply`. So the view runs the same code it runs
-against real sessions. It never calls a model. `claude -p`, which is
-what `D` runs, prints the digest that `record` wrote in advance.
+against real sessions. It never calls a model.
 
 `record play` records the outer client with asciinema at 160x46 and
 runs the storyboard (`storyboard` in `record`). Each beat sets a
@@ -66,9 +64,8 @@ caption, presses keys with `tmux send-keys` and waits. agg then renders
 the gif at twice the font size people read it at, so the text stays
 sharp after GitHub scales it down. That makes it about 9 MB.
 
-`record down` kills both servers, deletes their socket files and the
-view's agents socket by the paths saved at `up`, and stops the
-orchestrator's stand-in by its saved pid.
+`record down` kills both servers and deletes their socket files and the
+view's agents socket by the paths saved at `up`.
 
 ## Changing the story
 
@@ -77,8 +74,6 @@ orchestrator's stand-in by its saved pid.
   shows each step's arguments. The number on a `:say`, `:tool` or
   `:reply` step is how many seconds the session spins before it shows.
 - The keys and captions live in `storyboard` in `record`.
-- What `D` writes is `digest-next` in `record`. It describes the
-  storyboard, so keep the two in step.
 
 Things that bit while making it:
 

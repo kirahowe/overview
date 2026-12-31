@@ -39,9 +39,6 @@ class Overview < Formula
     else
       bin.install "overview"
     end
-    # Each keeps the digest orchestrator running: launchd on macOS,
-    # a systemd user timer on Linux.
-    pkgshare.install "scripts/launchd", "scripts/systemd"
   end
 
   def caveats

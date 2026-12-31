@@ -37,8 +37,8 @@ func pastsCmd(read func(func(string) bool, int) []fleet.Past, exists func(string
 	}
 }
 
-// runningIDs are the sessions the World has, the orchestrator aside,
-// which a resume must not start a second time.
+// runningIDs are the sessions the World has, which a resume must not
+// start a second time.
 func runningIDs(w *world.World) map[string]bool {
 	ids := make(map[string]bool, len(w.Sessions))
 	for id := range w.Sessions {

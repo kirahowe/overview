@@ -6,7 +6,6 @@
 ;; key answers them, and answers review notes with `overview review reply`.
 ;;
 ;;   claude agents --json        the live sessions of $CLAUDE_CONFIG_DIR
-;;   claude -p ...               prints the demo's next digest
 ;;   claude --demo-scene <id>    plays that scene from scenes.edn
 ;;   claude [prompt]             a new session, with a scene matched by
 ;;                               its prompt, or the default one
@@ -36,13 +35,6 @@
 
 (when (= "agents" (first *command-line-args*))
   (list-agents)
-  (System/exit 0))
-
-(when (some #{"-p" "--print"} *command-line-args*)
-  ;; Read the prompt overview pipes in, then answer with the prepared digest.
-  (slurp *in*)
-  (let [f (fs/path demo-dir "digest-next.md")]
-    (println (if (fs/exists? f) (slurp (str f)) "## Finished\n- Nothing new.")))
   (System/exit 0))
 
 ;; ---------------------------------------------------------------- scene

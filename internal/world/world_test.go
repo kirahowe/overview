@@ -124,30 +124,6 @@ func TestAProjectWithOnlyReviewIssuesIsNotListed(t *testing.T) {
 	}
 }
 
-// The orchestrator is in no list and counts for nothing. Its pane is still no terminal.
-func TestTheOrchestratorIsNotInTheWorld(t *testing.T) {
-	o := sess("o", "/w/app")
-	o.Name, o.PID, o.Hooked, o.State = fleet.OrchestratorName, 9, true, fleet.Working
-	w := Derive(Inputs{
-		Rows:     []fleet.Row{o, sess("a", "/w/app")},
-		Trackers: map[string]Tracker{"/w/app": tracker("app", issue(6, issues.Ready), issue(7, issues.Ready))},
-		TTYs:     map[int]string{9: "ttys009"},
-		Panes:    []tmux.Pane{{ID: "%9", TTY: "ttys009", Session: "ov", Window: "@9", Command: "claude"}},
-		Session:  "ov",
-	})
-	if _, ok := w.Sessions["o"]; ok || len(w.Agents) != 1 {
-		t.Fatalf("the orchestrator is listed: %v", sessionIDs(w.Agents))
-	}
-	// The orchestrator's hook does not stand for a's.
-	if w.Working != 0 || w.Idle != 1 || !w.NoHook {
-		t.Errorf("counts %d %d, no hook %v", w.Working, w.Idle, w.NoHook)
-	}
-	if len(w.Terminals) != 0 {
-		t.Errorf("the orchestrator's pane is a terminal: %v", windows(w.Terminals))
-	}
-	eq(t, "trackers", w.Trackers, []string{"/w/app"})
-}
-
 // A project lists its sessions newest started first, whatever their
 // state; the agents list puts those that need you first, longest wait
 // first.
@@ -427,31 +403,19 @@ func TestTermTitle(t *testing.T) {
 	}
 }
 
-// A session carries its review, and the World the orchestrator's health,
-// as the refresh read them; the orchestrator's review goes with it.
-func TestReviewsAndHealthPassThrough(t *testing.T) {
-	orch := sess("o", "/w/alpha")
-	orch.Name = fleet.OrchestratorName
-	health := fleet.Health{Running: true, Stale: true, LastCheck: time.Unix(100, 0)}
+// A session carries its review as the refresh read it.
+func TestReviewsPassThrough(t *testing.T) {
 	w := Derive(Inputs{
-		Rows: []fleet.Row{sess("s", "/w/alpha"), sess("t", "/w/alpha"), orch},
+		Rows: []fleet.Row{sess("s", "/w/alpha"), sess("t", "/w/alpha")},
 		Reviews: map[string]review.Summary{
 			"s": {Open: 2, Waiting: 1},
-			"o": {Open: 9},
 		},
-		Orchestrator: health,
 	})
 	if got := w.Sessions["s"].Review; got != (review.Summary{Open: 2, Waiting: 1}) {
 		t.Errorf("s's review %+v", got)
 	}
 	if got := w.Sessions["t"].Review; got != (review.Summary{}) {
 		t.Errorf("t has no review, yet %+v", got)
-	}
-	if _, ok := w.Sessions["o"]; ok {
-		t.Error("the orchestrator is in the world")
-	}
-	if w.Orchestrator != health {
-		t.Errorf("health %+v", w.Orchestrator)
 	}
 }
 
