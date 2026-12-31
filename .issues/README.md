@@ -9,7 +9,6 @@
 | --- | --- | --- | --- |
 | [1](1-resume-a-session-from-overview.md) | Resume a session from overview | feature | P2 |
 | [6](6-fix-testpanelsmode-flaking-in-a-full-e2e-run.md) | Fix TestPanelsMode flaking in a full e2e run | bug | P2 |
-| [13](13-stop-the-orchestrator-directory-property-failing-when-the.md) | Stop the orchestrator directory property failing when the config directory is the home | bug | P2 |
 | [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 | [7](7-fix-testcockpitissuescard-failing-on-linux.md) | Fix TestCockpitIssuesCard failing on Linux | bug | P3 |
 | [8](8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md) | Keep a session beside the list when you rename it into a folded group | bug | P3 |
@@ -27,6 +26,7 @@
 | ID | Title | Type | Priority |
 | --- | --- | --- | --- |
 | [12](12-stop-teststatemachine-failing-on-a-click-that-does-not-move.md) | Stop TestStateMachine failing on a click that does not move the cursor | bug | P2 |
+| [13](13-stop-the-orchestrator-directory-property-failing-when-the.md) | Stop the orchestrator directory property failing when the config directory is the home | bug | P2 |
 
 ## Done
 

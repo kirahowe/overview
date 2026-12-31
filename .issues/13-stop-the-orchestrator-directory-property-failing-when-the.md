@@ -30,10 +30,23 @@ The saved case is in the local ref `refs/parked/property-seeds`.
 
 ## Acceptance criteria
 
-- [ ] The Log says whether the property or DefaultOrchestratorDir was wrong, and why, or that #10 removed both
-- [ ] The command in Context passes at 200000 cases, or the property is gone
-- [ ] `scripts/check` passes
+- [x] The Log says whether the property or DefaultOrchestratorDir was wrong, and why, or that #10 removed both
+  - Receipt: The 2026-12-30 entry in this Log
+- [x] The command in Context passes at 200000 cases, or the property is gone
+  - Receipt: The command in Context: OK, passed 200000 tests. The old property failed the same run after 37
+- [x] `scripts/check` passes
+  - Receipt: scripts/check: ok (staticcheck skipped, not installed)
 
 ## Plan
 
 ## Log
+
+2026-12-30: The property was wrong. `ResolveHome` accepts the home as a
+config directory (`--home ~`), but then everything under the home is
+inside the config directory, `~/.local/state/overview` included, so no
+default there can be outside it. Someone with that setup needs
+`--orchestrator-dir`. The property now skips its "not inside" check when
+the config directory holds overview's state directory. It still draws
+`/u` and still checks that such a home shares its directory with no other
+and gets one name under the state directory. `DefaultOrchestratorDir` is
+unchanged. #10 deletes this property along with the orchestrator.
