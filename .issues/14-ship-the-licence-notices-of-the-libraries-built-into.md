@@ -26,9 +26,9 @@ standard library's text has to come from somewhere else.
 
 - [x] Each release tarball has the notices of every module in its binary and of the Go standard library
   - Receipt: trial `scripts/release 0.0.1` in a throwaway clone: in all four tarballs the headings in LICENSE-third-party.txt match the 18 modules `go version -m` lists for that binary, plus Go
-  - Receipt: `go test -run TestNoticesCoverEveryModuleInTheBinary .` compares the same lists for each platform; part of `scripts/check`, which passed on 2353496
+  - Receipt: `go test -run TestNoticesCoverEveryModuleInTheBinary .` compares the same lists for each platform; part of `scripts/check`, which passed on 939c377
 - [x] `scripts/release` generates them from the module cache, and fails if a module has no licence file
-  - Receipt: `scripts/notices`, called for each platform by `scripts/release`, commit 2353496
+  - Receipt: `scripts/notices`, called for each platform by `scripts/release`, commit 939c377
   - Receipt: with uniseg replaced by a copy without LICENSE.txt, `scripts/release` exited 1: "notices: github.com/rivo/uniseg v0.4.7 has no licence file in ..."; `TestNoticesFailWithoutALicenceFile` covers the script (run on the commit before the rebase; the script is unchanged)
 - [x] A Homebrew install puts the notices on disk
   - Receipt: in `homebrew/brew` containers (arm64 Linux), the generated formula from a trial tap put LICENSE-third-party.txt in the prefix with 19 notices, and `brew test` passed, both from the tarball and with --HEAD

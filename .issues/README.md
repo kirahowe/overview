@@ -12,12 +12,6 @@
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
 | [15](15-re-record-the-readme-demo-without-the-digest.md) | Re-record the README demo without the digest | chore | P3 |
 
-### Review
-
-| ID | Title | Type | Priority |
-| --- | --- | --- | --- |
-| [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
-
 ## Done
 
 | ID | Title | Type | Priority |
@@ -27,6 +21,7 @@
 | [11](11-update-the-commit-and-release-docs-for-plain-git.md) | Update the commit and release docs for plain git | chore | P2 |
 | [12](12-stop-teststatemachine-failing-on-a-click-that-does-not-move.md) | Stop TestStateMachine failing on a click that does not move the cursor | bug | P2 |
 | [13](13-stop-the-orchestrator-directory-property-failing-when-the.md) | Stop the orchestrator directory property failing when the config directory is the home | bug | P2 |
+| [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 | [2](2-show-all-of-the-help-when-the-list-pane-is-short.md) | Show all of the help when the list pane is short | bug | P3 |
 | [4](4-remove-the-socket-files-the-e2e-suite-leaves-behind.md) | Remove the socket files the e2e suite leaves behind | bug | P3 |
 | [7](7-fix-testcockpitissuescard-failing-on-linux.md) | Fix TestCockpitIssuesCard failing on Linux | bug | P3 |
