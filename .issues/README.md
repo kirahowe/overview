@@ -13,12 +13,6 @@
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
 | [15](15-re-record-the-readme-demo-without-the-digest.md) | Re-record the README demo without the digest | chore | P3 |
 
-### Review
-
-| ID | Title | Type | Priority |
-| --- | --- | --- | --- |
-| [10](10-remove-the-digest-and-its-orchestrator.md) | Remove the digest and its orchestrator | chore | P3 |
-
 ## Done
 
 | ID | Title | Type | Priority |
@@ -31,6 +25,7 @@
 | [2](2-show-all-of-the-help-when-the-list-pane-is-short.md) | Show all of the help when the list pane is short | bug | P3 |
 | [4](4-remove-the-socket-files-the-e2e-suite-leaves-behind.md) | Remove the socket files the e2e suite leaves behind | bug | P3 |
 | [7](7-fix-testcockpitissuescard-failing-on-linux.md) | Fix TestCockpitIssuesCard failing on Linux | bug | P3 |
+| [10](10-remove-the-digest-and-its-orchestrator.md) | Remove the digest and its orchestrator | chore | P3 |
 
 ## Dropped
 
