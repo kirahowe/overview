@@ -31,3 +31,12 @@ standard library's text has to come from somewhere else.
 ## Plan
 
 ## Log
+
+- 2027-01-01: what is still untested about the tarballs from `063f8d9`.
+  Homebrew has installed the generated formula only in an arm64 Linux
+  container, not on a Mac, and the two amd64 binaries have never been
+  run. Kira's Mac runs the installed overview live, so don't install a
+  trial build over it there.
+- The `remove-digest` branch (#10) also edits `scripts/release` and
+  `packaging/overview.rb.tmpl`, where it takes out the launchd and
+  systemd scripts. Whichever lands second has to merge those lines.
