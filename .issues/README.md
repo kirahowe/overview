@@ -12,7 +12,7 @@
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
 | [15](15-re-record-the-readme-demo-without-the-digest.md) | Re-record the README demo without the digest | chore | P3 |
 
-### In progress
+### Review
 
 | ID | Title | Type | Priority |
 | --- | --- | --- | --- |

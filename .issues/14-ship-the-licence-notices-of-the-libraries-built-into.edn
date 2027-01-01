@@ -1,6 +1,6 @@
 {:id 14
  :title "Ship the licence notices of the libraries built into overview"
- :status :in-progress
+ :status :review
  :type :chore
  :priority :p2
  :created "2026-12-30"
