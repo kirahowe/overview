@@ -23,9 +23,11 @@ while the zoom hides the pane.
 
 ## Acceptance criteria
 
-- [ ] The cause of the difference between macOS and Linux is known.
-- [ ] `TestCockpitIssuesCard` passes 5 of 5 on Linux run alone, and in a
+- [x] The cause of the difference between macOS and Linux is known.
+  - Receipt: commit cb764b5: a race with the agents pane opening, not a platform difference
+- [x] `TestCockpitIssuesCard` passes 5 of 5 on Linux run alone, and in a
       full e2e run.
+  - Receipt: closing comment of GitHub issue 4: 5 of 5 alone on Linux, and in a full Linux e2e run
 
 ## Plan
 

@@ -16,11 +16,15 @@ keyboard, and the cursor moves onto it once `claude agents` lists it
 
 ## Acceptance criteria
 
-- [ ] From the view, a key resumes a past session of this config directory in
+- [x] From the view, a key resumes a past session of this config directory in
       overview's tmux, in that session's own directory.
-- [ ] The resumed session is shown and focused, as `c` does now.
-- [ ] A session that is already running is not resumed a second time.
-- [ ] Tested through the `multiplexer` fake, like the `c` path.
+  - Receipt: commit dcf2861; TestEnterResumesInItsDirectoryAndIsAdopted passed; e2e TestResume covers it in real tmux
+- [x] The resumed session is shown and focused, as `c` does now.
+  - Receipt: TestEnterResumesInItsDirectoryAndIsAdopted passed
+- [x] A session that is already running is not resumed a second time.
+  - Receipt: TestRListsPastConversationsButNotRunningOnes passed; commit dcf2861 also checks again on enter
+- [x] Tested through the `multiplexer` fake, like the `c` path.
+  - Receipt: internal/tui/resume_test.go
 
 ## Open questions
 

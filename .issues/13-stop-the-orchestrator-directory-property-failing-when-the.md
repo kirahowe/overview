@@ -50,3 +50,6 @@ the config directory holds overview's state directory. It still draws
 `/u` and still checks that such a home shares its directory with no other
 and gets one name under the state directory. `DefaultOrchestratorDir` is
 unchanged. #10 deletes this property along with the orchestrator.
+
+2027-01-01: closed by Kira. The saved cases and `refs/parked/property-seeds`
+were deleted with it.

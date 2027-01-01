@@ -68,3 +68,6 @@ The test's model of a click knew about the add-project picker
 expected the hidden row to be selected. The model now covers both
 pickers, for clicks and the wheel. `s` and `R` are also in the key pool,
 so ordinary runs open these pickers without needing a lucky query.
+
+2027-01-01: closed by Kira. The saved cases and `refs/parked/property-seeds`
+were deleted with it.
