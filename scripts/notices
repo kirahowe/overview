@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Prints the licence notices of everything compiled into the Go program in
+# the current directory: the Go standard library and each module it uses.
+# Fails if any of them has no licence file. The modules can differ by
+# platform, so set GOOS, GOARCH and CGO_ENABLED as for the build.
+#
+#   scripts/notices > <file>
+set -euo pipefail
+
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+fail() { echo "notices: $*" >&2; exit 1; }
+[[ $# -eq 0 ]] || usage
+
+print_file() {
+  printf '\n--- %s ---\n\n' "$(basename "$1")"
+  cat "$1"
+  echo
+}
+
+heading() { printf '\n%s\n%s\n' "$(printf '=%.0s' {1..72})" "$1"; }
+
+# Files at the top of a module that carry terms or attributions. regexp2's
+# ATTRIB holds Microsoft's notice for the code ported from .NET.
+notices_in() {
+  find "$1" -maxdepth 1 -type f ! -name '*.go' \( -iname 'licen[sc]e*' \
+    -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \
+    -o -iname 'patents*' -o -iname 'attrib*' \) | LC_ALL=C sort
+}
+
+modules=$(go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}{{end}}' . | LC_ALL=C sort -u)
+goroot=$(go env GOROOT)
+goversion=$(go env GOVERSION)
+
+# Homebrew moves Go's LICENSE out of GOROOT, to the directory above.
+golicence=$goroot/LICENSE
+[[ -f "$golicence" ]] || golicence=$goroot/../LICENSE
+grep -qs 'The Go Authors' "$golicence" || fail "no licence file for Go in $goroot or above it"
+
+echo "overview is distributed with the software below, under these terms."
+heading "Go standard library $goversion"
+print_file "$golicence"
+[[ ! -f "$goroot/PATENTS" ]] || print_file "$goroot/PATENTS"
+
+while IFS=$'\t' read -r path version dir; do
+  [[ -n "$path" ]] || continue
+  [[ -d "$dir" ]] || fail "$path $version is not in the module cache"
+  files=$(notices_in "$dir")
+  grep -qiE '/(licen[sc]e|copying)[^/]*$' <<<"$files" || fail "$path $version has no licence file in $dir"
+  heading "$path $version"
+  while IFS= read -r file; do print_file "$file"; done <<<"$files"
+done <<<"$modules"

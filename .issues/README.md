@@ -8,10 +8,15 @@
 | ID | Title | Type | Priority |
 | --- | --- | --- | --- |
 | [6](6-fix-testpanelsmode-flaking-in-a-full-e2e-run.md) | Fix TestPanelsMode flaking in a full e2e run | bug | P2 |
-| [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 | [8](8-keep-a-session-beside-the-list-when-you-rename-it-into-a.md) | Keep a session beside the list when you rename it into a folded group | bug | P3 |
 | [9](9-keep-folds-through-a-refresh-that-briefly-lists-no-sessions.md) | Keep folds through a refresh that briefly lists no sessions | bug | P3 |
 | [15](15-re-record-the-readme-demo-without-the-digest.md) | Re-record the README demo without the digest | chore | P3 |
+
+### In progress
+
+| ID | Title | Type | Priority |
+| --- | --- | --- | --- |
+| [14](14-ship-the-licence-notices-of-the-libraries-built-into.md) | Ship the licence notices of the libraries built into overview | chore | P2 |
 
 ## Done
 

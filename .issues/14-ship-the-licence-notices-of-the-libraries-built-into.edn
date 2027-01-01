@@ -1,10 +1,10 @@
 {:id 14
  :title "Ship the licence notices of the libraries built into overview"
- :status :inbox
+ :status :in-progress
  :type :chore
  :priority :p2
  :created "2026-12-30"
- :updated "2026-12-30"
+ :updated "2027-01-01"
  :tags #{}
  :blocked-by #{}
  :related #{}

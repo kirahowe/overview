@@ -46,6 +46,12 @@ shell, so it can create the release once the tag is on GitHub.
    scripts/release 0.2.0
    ```
 
+   Each tarball has a `LICENSE-third-party.txt` with the licence notices
+   of Go's standard library and of every module in that binary.
+   `scripts/notices` writes it from the module cache and the Go
+   installation. The release stops if one of them has no licence file:
+   find that module's licence before you ship it.
+
    If the release needs a new dependency or installs new files, change
    the template (and the script, for files) before tagging.
 

@@ -33,9 +33,12 @@ class Overview < Formula
     end
   end
 
+  # Homebrew itself copies LICENSE, LICENSE-third-party.txt and README.md
+  # into the prefix, because of their names.
   def install
     if build.head?
       system "go", "build", *std_go_args(ldflags: "-X main.version=#{version}"), "."
+      (buildpath/"LICENSE-third-party.txt").write Utils.safe_popen_read("scripts/notices")
     else
       bin.install "overview"
     end
@@ -51,5 +54,6 @@ class Overview < Formula
 
   test do
     assert_match version.to_s, shell_output("#{bin}/overview version")
+    assert_match "The Go Authors", (prefix/"LICENSE-third-party.txt").read
   end
 end

@@ -713,4 +713,6 @@ and opens nothing.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The release tarballs and Homebrew installs also
+have `LICENSE-third-party.txt`, the notices of the libraries built into the
+binary. Homebrew puts it in `$(brew --prefix overview)`.
